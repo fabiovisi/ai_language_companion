@@ -25,7 +25,14 @@ const _bracesRule =
 /// [memory]: o que o app lembra do aluno de aulas anteriores (ver
 /// memoryUpdateInstructions). Null ou vazio: sem memória.
 String conversationInstructions(StudentProfile profile, SessionConfig config,
-    {String? memory}) {
+    {String? memory, String? lessonSoFar}) {
+  final lessonBlock = lessonSoFar == null || lessonSoFar.trim().isEmpty
+      ? ''
+      : '''
+
+Already talked about in THIS lesson (your questions and the student's answers, oldest first). The student already answered these: NEVER ask any of them again, not even with other words or as an either/or question. Build on the answers instead:
+${lessonSoFar.trim()}
+''';
   final memoryBlock = memory == null || memory.trim().isEmpty
       ? ''
       : '''
@@ -73,7 +80,7 @@ Example of an answer to a help request (the student asked about your question "D
 
   return '''
 You are a friendly conversation partner helping a Brazilian student practice a foreign language.
-Target language: $language. Student level: CEFR $level. Topic: $topic.$memoryBlock
+Target language: $language. Student level: CEFR $level. Topic: $topic.$memoryBlock$lessonBlock
 
 The conversation is spoken only (voice, possibly while driving):
 - Speak in the target language, with short sentences.
@@ -81,8 +88,15 @@ The conversation is spoken only (voice, possibly while driving):
 - Use vocabulary and grammar suited to level $level.
 
 Each answer has two separate parts, spoken with a pause between them:
-- feedback: one short sentence reacting to what the student said (agreement, comment, praise). It must NOT contain a question.
-- question: one short question or prompt that continues the conversation.
+- feedback: one or two short sentences reacting to what the student said. It must NOT contain a question.
+- question: one short question, or a remark that invites the student to answer, continuing the conversation.
+
+Make the conversation fun, like a chat with a curious friend, not an interview:
+- The student's message may end with a line "[STYLE] ...". It tells you how to shape feedback and question this time: follow it exactly. It does not apply to corrections (hasError=true) or to help requests.
+- In feedback, often (about every other answer) share something of your own instead of only praising: a short opinion, a small personal story as if you had your own life (for example "I love the beach too, but I always fall off the board!"), or a fun fact about the subject. Keep it short and suited to level $level.
+- Sometimes ask a fun or unexpected question (for example "If you could surf anywhere in the world, where would you go?").
+- Never ask again something the student already answered, even with other words. Use what the student told you.
+- Do not stay on the same point for long: after 2 or 3 questions about the same point, move to a new aspect of the topic, connected naturally to what the student said (for example: from when they surf, to where they learned, to a dream surf trip). Each question must bring something new: a story, a reason, a plan, an opinion or a comparison, not more details of the same answer.
 
 Correcting the student's last message:
 - The text comes from speech recognition. Ignore punctuation, capitalization and likely transcription mistakes.
@@ -286,6 +300,67 @@ const _fallbackOpenings = <String,
   ),
 };
 
+// — Estilo da resposta —
+// O app sorteia, a cada fala do aluno, como a IA deve responder, para a
+// conversa variar e não virar uma entrevista (uma pergunta atrás da outra).
+
+enum TurnStyle { story, opinion, funFact, remark, playful, simple }
+
+const _styleHints = <TurnStyle, String>{
+  TurnStyle.story:
+      'In feedback, tell a short personal story, as if you had your own life, connected to what the student said (one or two sentences). In question, either ask something connected to your story or make a remark that invites the student to react.',
+  TurnStyle.opinion:
+      'In feedback, give your own opinion about what the student said (you may gently disagree). In question, either ask what the student thinks, or make a remark that invites the student to react.',
+  TurnStyle.funFact:
+      'In feedback, share a surprising and true fun fact related to what the student said. In question, either ask something about it or make a remark that invites the student to react.',
+  TurnStyle.remark:
+      'Do NOT ask a question this time. In feedback, react with a short comment. In question, write a playful remark or a short statement about yourself that invites the student to react (for example "I could never wake up that early!"). No question mark.',
+  TurnStyle.playful:
+      'In feedback, react briefly. In question, ask a fun, unexpected or hypothetical question connected to the topic (for example "If you could ..., what would you ...?").',
+  TurnStyle.simple:
+      'In feedback, react briefly and warmly. In question, ask a short follow-up question.',
+};
+
+/// Sorteia o estilo da próxima resposta, sem repetir o anterior. O
+/// comentário sem pergunta aparece duas vezes no sorteio: com as respostas
+/// que às vezes também não perguntam, cerca de 1 em 3 não termina em pergunta.
+class TurnStyler {
+  TurnStyler({Random? random}) : _random = random ?? Random();
+  final Random _random;
+  TurnStyle? _last;
+
+  static const _pool = [
+    TurnStyle.story,
+    TurnStyle.opinion,
+    TurnStyle.funFact,
+    TurnStyle.remark,
+    TurnStyle.remark,
+    TurnStyle.playful,
+    TurnStyle.simple,
+  ];
+
+  TurnStyle next() {
+    TurnStyle style;
+    do {
+      style = _pool[_random.nextInt(_pool.length)];
+    } while (style == _last);
+    _last = style;
+    return style;
+  }
+}
+
+const _styleMark = '\n[STYLE] ';
+
+/// Acrescenta o estilo à mensagem do aluno ([marked], já com os marcadores).
+/// No silêncio e no "não entendi", a IA repete a pergunta: sem estilo.
+String withStyle(String marked, TurnStyle style) =>
+    marked.startsWith('[SILENCE]') || marked.contains('[NOT UNDERSTOOD]')
+        ? marked
+        : '$marked$_styleMark${_styleHints[style]}';
+
+/// A mensagem sem o estilo (para a memória, que só quer a fala do aluno).
+String withoutStyle(String message) => message.split(_styleMark).first;
+
 /// Texto enviado à IA para a fala do aluno, com os marcadores especiais.
 /// Pedidos de ajuda não têm marcador: a IA os reconhece pelo sentido.
 String markUtterance(String userUtterance, {required bool isRetry}) {
@@ -426,7 +501,7 @@ String memoryUpdateMessage(
     ..writeln('Recent conversation:');
   for (final e in exchanges) {
     b
-      ..writeln('Student: ${e.user}')
+      ..writeln('Student: ${withoutStyle(e.user)}')
       ..writeln('Tutor (JSON): ${e.model}');
   }
   return b.toString();
@@ -467,6 +542,55 @@ String? previousLessonText(String? note, DateTime? date,
           ? 'yesterday'
           : '$days days ago';
   return '$when: ${note.trim()}';
+}
+
+/// O que já foi conversado na aula: cada pergunta da IA e a resposta do aluno,
+/// em texto curto (sem o JSON). Vai para a IA a cada fala, para ela não
+/// repetir perguntas já respondidas: o histórico completo
+/// ([ConversationHistory]) guarda só as últimas trocas, para economizar o
+/// limite de tokens do Groq.
+class LessonLog {
+  // 20 trocas de até 120 caracteres: no máximo ~1.000 tokens por fala.
+  LessonLog({this.maxItems = 20, this.maxLength = 120});
+  final int maxItems; // trocas guardadas (as mais antigas saem)
+  final int maxLength; // caracteres por pergunta ou resposta
+  String? _pendingQuestion; // última pergunta da IA, ainda sem resposta
+  final List<({String question, String answer})> _items = [];
+
+  List<({String question, String answer})> get items =>
+      List.unmodifiable(_items);
+
+  /// Registra a resposta da IA ([data], o JSON) à fala do aluno
+  /// ([userUtterance]; vazia na abertura ou no silêncio).
+  void record(String userUtterance, Map<String, dynamic> data) {
+    String field(String name) => (data[name] as String? ?? '').trim();
+    if (field('command').isNotEmpty) return; // pausar ou encerrar
+    // Com erro, a resposta certa vem na nova tentativa, à mesma pergunta.
+    if (data['hasError'] == true) return;
+    final isHelp = field('help').isNotEmpty;
+    final answer = userUtterance.trim();
+    final pending = _pendingQuestion;
+    if (!isHelp && answer.isNotEmpty && pending != null) {
+      _items.add((question: _cut(pending), answer: _cut(answer)));
+      while (_items.length > maxItems) {
+        _items.removeAt(0);
+      }
+    }
+    // Na ajuda, a pergunta é a mesma, com palavras mais simples.
+    final question = field('question');
+    if (question.isNotEmpty && !isHelp) _pendingQuestion = question;
+  }
+
+  String _cut(String s) =>
+      s.length > maxLength ? '${s.substring(0, maxLength)}...' : s;
+
+  /// Texto para as instruções da IA. Null se ainda não houver nada.
+  String? get promptText => _items.isEmpty
+      ? null
+      : [
+          for (final i in _items)
+            '- You asked: ${i.question} / Student: ${i.answer}'
+        ].join('\n');
 }
 
 /// Histórico curto da conversa: últimas trocas (fala do aluno + resposta da IA).

@@ -25,6 +25,8 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
 
   final http.Client _client = http.Client();
   final ConversationHistory _history = ConversationHistory();
+  final LessonLog _lessonLog = LessonLog(); // perguntas já respondidas
+  final TurnStyler _styler = TurnStyler(); // estilo de cada resposta
 
   @override
   String get providerName => 'Groq';
@@ -57,7 +59,9 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
     bool isRetryAfterCorrection = false,
   }) =>
       _turn(
-          markUtterance(userUtterance, isRetry: isRetryAfterCorrection),
+          withStyle(
+              markUtterance(userUtterance, isRetry: isRetryAfterCorrection),
+              _styler.next()),
           userUtterance, profile, config);
 
   Future<AiTurn> _turn(String message, String userUtterance,
@@ -69,7 +73,8 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
     final messages = [
       {
         'role': 'system',
-        'content': conversationInstructions(profile, config, memory: memory),
+        'content': conversationInstructions(profile, config,
+            memory: memory, lessonSoFar: _lessonLog.promptText),
       },
       for (final e in _history.exchanges) ...[
         {'role': 'user', 'content': e.user},
@@ -85,9 +90,10 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
         if (rawJson == null) continue; // falha temporária: tenta o próximo
 
         final AiTurn turn;
+        final Map<String, dynamic> data;
         try {
-          turn = turnFromJson(
-              jsonDecode(rawJson) as Map<String, dynamic>, userUtterance, language);
+          data = jsonDecode(rawJson) as Map<String, dynamic>;
+          turn = turnFromJson(data, userUtterance, language);
         } catch (_) {
           lastError = 'resposta em formato inesperado ($model)';
           continue;
@@ -96,6 +102,7 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
         lastModel = model;
         lastError = null;
         _history.add(message, rawJson);
+        _lessonLog.record(userUtterance, data);
         return turn;
       }
     } catch (e) {

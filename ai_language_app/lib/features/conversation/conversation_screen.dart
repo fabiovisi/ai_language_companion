@@ -16,7 +16,9 @@ import '../../core/services/device_stt_service.dart';
 import '../../core/services/whisper_stt_service.dart';
 import '../../domain/models/native_language.dart';
 import '../../core/services/stt_service.dart';
-import '../../core/services/device_tts_service.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../core/services/neural_tts_service.dart';
 import '../../core/services/conversation_prompt.dart' show previousLessonText;
 import '../../core/services/conversation_service.dart';
 import '../../core/services/gemini_conversation_service.dart';
@@ -41,7 +43,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final SttService _stt = WhisperSttService.isConfigured
       ? WhisperSttService()
       : DeviceSttService();
-  final _tts = DeviceTtsService();
+  // Voz neural do aparelho quando houver o pacote; senão, a voz do sistema.
+  final _tts = NeuralTtsService();
   // IA real conforme a chave informada no comando de execução:
   // Groq, senão Gemini, senão mock.
   final ConversationService _conversation = GroqConversationService.isConfigured
@@ -144,6 +147,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void initState() {
     super.initState();
+    // A tela não apaga nem bloqueia durante a aula (só voz, sem toques).
+    unawaited(WakelockPlus.enable().catchError((_) {}));
     _sessionManager.addListener(_onStateChanged);
     _prepare();
   }
@@ -269,6 +274,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       // (hora do dia, tema e nível), com reserva fixa no idioma da aula.
       if (_lastAiText.isEmpty) {
         _sessionManager.transition(SessionState.preparing);
+        // Carrega as vozes neurais enquanto a IA prepara a saudação.
+        _tts.warmUp([_localeId, nativeLanguage.localeId]);
         // Memória do aluno neste idioma (aulas anteriores).
         _memory = await studentMemory.load(_language);
         _conversation.memory = _memory;
@@ -1083,6 +1090,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void dispose() {
     _stt.cancel(); // desliga o microfone ao sair da tela
     _tts.stop(); // interrompe a voz ao sair da tela
+    unawaited(WakelockPlus.disable().catchError((_) {})); // a tela volta a apagar
     // Saiu sem encerrar (ex.: botão voltar): guarda o que falta na memória.
     // Usa só o serviço e o armazenamento, não a tela.
     unawaited(_refreshMemory());

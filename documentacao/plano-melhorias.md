@@ -303,9 +303,32 @@ para o carro fica para depois. Ordem:
      fora das chaves; se falhar, o app fala uma instrução padrão com a forma correta.
      "Não entendi (essa frase)" é reconhecido pelo app como pedido de ajuda sobre a
      última fala da IA, e não como frase a ser explicada.
-3. Teste no tablet Android (voz, escuta e Whisper no aparelho).
-4. Cenas de role-play (etapa 5).
-5. Personalização (etapa 7) e hábito (etapa 8).
+3. ~~Teste no tablet Android~~ — **feito** (Vaio TL10, Android 13): voz, escuta e
+   Whisper funcionaram. Retorno dos testadores: a aula era produtiva, mas cansativa, e a
+   voz, robótica. Ajustes feitos a partir disso:
+   - **Vozes naturais (em teste):** vozes neurais geradas no aparelho, sem internet
+     (sherpa-onnx 1.13.8 com vozes Piper: Faber em pt-BR e Lessac em en-US). Baixadas em
+     Configurações > Vozes naturais (cerca de 64 MB cada, com progresso, amostra e
+     apagar). Sem a voz baixada, no navegador ou se a geração falhar, a aula usa a voz do
+     sistema. Fala frase a frase (gera a próxima enquanto uma toca). A versão 2.x do
+     sherpa-onnx tirou o espeak-ng, de que as vozes Piper precisam. O espeak-ng é GPL:
+     para distribuir o app, preferir o Supertonic 3 (um pacote de 123 MB para 31
+     idiomas, sem espeak-ng). As vozes ainda não estão boas o bastante; a comparar: Piper
+     pt_BR Dii e Miro ("high") e Supertonic 3.
+   - **Sem perguntas repetidas:** o app guarda as perguntas da IA e as respostas do aluno
+     na aula (texto curto, até 20 trocas) e as envia a cada fala, com a ordem de não
+     perguntar de novo. O histórico completo continua só com as 4 últimas trocas, por
+     causa do limite gratuito do Groq (8 mil tokens por minuto, 200 mil por dia).
+   - **Conversa menos "entrevista":** o app sorteia o estilo de cada resposta (história
+     da IA, opinião, curiosidade, comentário sem pergunta, pergunta divertida, comentário
+     com pergunta), sem repetir o anterior; cerca de 1 em 3 respostas não termina em
+     pergunta. Também há a regra de mudar de ponto após 2 ou 3 perguntas. Melhorou; dá
+     para avançar mais depois.
+   - **Tela acesa:** durante a aula, a tela não apaga nem bloqueia (wakelock). Com o app
+     em segundo plano, a aula ainda para.
+4. Melhorias visuais (ideias do usuário). ← **próximo**
+5. Cenas de role-play (etapa 5).
+6. Personalização (etapa 7) e hábito (etapa 8).
 
 **Para depois, junto com a solução para o carro:** etapa 3 (tela do carro, hoje com as
 respostas simuladas, acessível só por "Simular modo carro") e a duração do trajeto

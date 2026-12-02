@@ -23,6 +23,8 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
 
   final http.Client _client = http.Client();
   final ConversationHistory _history = ConversationHistory();
+  final LessonLog _lessonLog = LessonLog(); // perguntas já respondidas
+  final TurnStyler _styler = TurnStyler(); // estilo de cada resposta
 
   @override
   String get providerName => 'Gemini';
@@ -55,7 +57,9 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
     bool isRetryAfterCorrection = false,
   }) =>
       _turn(
-          markUtterance(userUtterance, isRetry: isRetryAfterCorrection),
+          withStyle(
+              markUtterance(userUtterance, isRetry: isRetryAfterCorrection),
+              _styler.next()),
           userUtterance, profile, config);
 
   Future<AiTurn> _turn(String message, String userUtterance,
@@ -75,7 +79,9 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
     final String rawJson;
     try {
       rawJson = await _generate(
-          conversationInstructions(profile, config, memory: memory), contents);
+          conversationInstructions(profile, config,
+              memory: memory, lessonSoFar: _lessonLog.promptText),
+          contents);
       lastModel = _model;
     } catch (e) {
       lastError = e.toString();
@@ -85,15 +91,17 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
     }
 
     final AiTurn turn;
+    final Map<String, dynamic> data;
     try {
-      turn = turnFromJson(jsonDecode(rawJson) as Map<String, dynamic>,
-          userUtterance, profile.targetLanguage);
+      data = jsonDecode(rawJson) as Map<String, dynamic>;
+      turn = turnFromJson(data, userUtterance, profile.targetLanguage);
     } catch (e) {
       lastError = 'resposta em formato inesperado';
       return AiTurn(text: fallbackPhrase(profile.targetLanguage));
     }
 
     _history.add(message, rawJson);
+    _lessonLog.record(userUtterance, data);
     return turn;
   }
 

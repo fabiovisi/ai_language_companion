@@ -73,6 +73,53 @@ void main() {
           isNot(contains('What you remember')));
     });
 
+    test('o que já foi conversado na aula entra nas instruções', () {
+      final text = conversationInstructions(_profile, _config,
+          lessonSoFar: '- You asked: Do you surf? / Student: Yes, every day.');
+      expect(text, contains('Already talked about in THIS lesson'));
+      expect(text, contains('Student: Yes, every day.'));
+      expect(conversationInstructions(_profile, _config),
+          isNot(contains('Already talked about')));
+      // Regras para a conversa avançar e ser divertida.
+      expect(text, contains('after 2 or 3 questions about the same point'));
+      expect(text, contains('fun fact'));
+    });
+
+    test('registro da aula: pergunta da IA e resposta do aluno', () {
+      final log = LessonLog();
+      // Abertura: a primeira pergunta ainda não tem resposta.
+      log.record('', {'feedback': 'Hi!', 'question': 'Do you like surfing?'});
+      expect(log.promptText, isNull);
+
+      log.record('Yes, I love it.',
+          {'feedback': 'Cool!', 'question': 'Morning or afternoon?'});
+      // Com erro: a resposta vem na nova tentativa, à mesma pergunta.
+      log.record('In morning.', {'hasError': true, 'reaction': 'Oh!'});
+      // Ajuda: não é resposta, e a pergunta continua a mesma.
+      log.record("I don't understand.",
+          {'help': 'Manhã ou tarde.', 'question': 'Morning or evening?'});
+      log.record('In the morning.',
+          {'feedback': 'Nice!', 'question': 'Where did you learn?'});
+      // Comando: não entra.
+      log.record('Pause.', {'command': 'pause'});
+
+      expect(log.items, [
+        (question: 'Do you like surfing?', answer: 'Yes, I love it.'),
+        (question: 'Morning or afternoon?', answer: 'In the morning.'),
+      ]);
+      expect(log.promptText,
+          contains('- You asked: Morning or afternoon? / Student: In the morning.'));
+    });
+
+    test('registro da aula guarda só as últimas trocas', () {
+      final log = LessonLog(maxItems: 2);
+      log.record('', {'question': 'Q1'});
+      for (final n in [1, 2, 3]) {
+        log.record('A$n', {'question': 'Q${n + 1}'});
+      }
+      expect(log.items.map((i) => i.answer), ['A2', 'A3']);
+    });
+
     test('pedido de atualização leva a memória anterior e as trocas', () {
       final message = memoryUpdateMessage('- Mora em Brasília', [
         (user: 'I surf every weekend', model: '{"feedback": "Cool!"}'),

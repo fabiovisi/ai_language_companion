@@ -38,6 +38,11 @@ dependencies:
   shared_preferences: ^2.5.6
   record: ^7.2.0
   web: ^1.1.2
+  sherpa_onnx: 1.13.8 # 2.x removeu o espeak-ng, usado pelas vozes Piper
+  path_provider: ^2.1.6
+  audioplayers: ^6.8.1
+  archive: ^4.7.1
+  wakelock_plus: ^1.8.2
 
 dev_dependencies:
   flutter_test:

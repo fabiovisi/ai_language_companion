@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_language_app/core/services/conversation_prompt.dart';
@@ -6,6 +8,36 @@ import 'package:ai_language_app/domain/models/session_config.dart';
 import 'package:ai_language_app/domain/models/student_profile.dart';
 
 void main() {
+  test('estilo da resposta: varia e nunca repete o anterior', () {
+    final styler = TurnStyler(random: Random(7));
+    final styles = [for (var i = 0; i < 200; i++) styler.next()];
+    for (var i = 1; i < styles.length; i++) {
+      expect(styles[i], isNot(styles[i - 1]));
+    }
+    expect(styles.toSet(), TurnStyle.values.toSet()); // todos aparecem
+    // O comentário sem pergunta aparece com frequência.
+    final remarks = styles.where((s) => s == TurnStyle.remark).length;
+    expect(remarks, greaterThan(30));
+  });
+
+  test('estilo vai junto da fala, menos no silêncio e no "não entendi"', () {
+    final styled = withStyle('I surf every day', TurnStyle.remark);
+    expect(styled, startsWith('I surf every day\n[STYLE] '));
+    expect(styled, contains('Do NOT ask a question'));
+    expect(withoutStyle(styled), 'I surf every day');
+    expect(withStyle('[SILENCE]', TurnStyle.story), '[SILENCE]');
+    final notUnderstood = markUtterance("I don't understand.", isRetry: false);
+    expect(withStyle(notUnderstood, TurnStyle.story), notUnderstood);
+  });
+
+  test('memória recebe a fala do aluno sem o estilo', () {
+    final message = memoryUpdateMessage(null, [
+      (user: withStyle('I love surfing', TurnStyle.story), model: '{}'),
+    ]);
+    expect(message, contains('Student: I love surfing\n'));
+    expect(message, isNot(contains('[STYLE]')));
+  });
+
   test('sem erro: separa retorno e pergunta', () {
     final turn = turnFromJson({
       'hasError': false,

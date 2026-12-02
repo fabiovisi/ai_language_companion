@@ -10,6 +10,7 @@ import '../../domain/models/language_locale.dart';
 import '../../domain/models/session_config.dart';
 import '../../domain/models/student_profile.dart';
 import '../common/option_widgets.dart';
+import 'voices_section.dart';
 
 /// O que o app lembra sobre o aluno no idioma, e o botão para apagar.
 class _MemorySection extends StatefulWidget {
@@ -215,6 +216,11 @@ class SettingsScreen extends StatelessWidget {
                     appSettings.update((c) => c.copyWith(speechRate: r)),
               ),
             ),
+            if (!kIsWeb) ...[
+              const SizedBox(height: 8),
+              const SectionLabel('Vozes naturais'),
+              const VoicesSection(),
+            ],
             const SizedBox(height: 8),
             const SectionLabel('Memória'),
             _MemorySection(
