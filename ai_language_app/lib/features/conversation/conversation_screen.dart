@@ -27,6 +27,7 @@ import '../../core/services/mock_conversation_service.dart';
 import '../../core/services/speech_segments.dart';
 import '../../core/services/voice_commands.dart';
 import '../../domain/pedagogy/cefr_rules.dart';
+import 'chat_widgets.dart';
 
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({super.key});
@@ -69,7 +70,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   // Cartão de ajuda exibido durante e depois da explicação.
   String? _helpSentence;
-  String? _helpExplanation;
 
   // Pausa entre o retorno da IA e a nova pergunta (modo contínuo, em teste).
   // No modo intervalado, depois de um comentário sobre a resposta do aluno,
@@ -118,8 +118,34 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   // Resumo da aula: o que aconteceu, para mostrar e falar no fim.
   final _tracker = LessonTracker();
-  LessonSummary? _summary;
   bool _ending = false; // encerramento em andamento (resumo e despedida)
+
+  // Conversa na tela, no formato de mensageiro.
+  final _messages = <ChatMessage>[];
+  final _chatScroll = ScrollController();
+
+  void _addMessage(ChatMessage message) {
+    if (!mounted) return;
+    // Ao retomar depois de uma pausa, a última fala é repetida: não duplica.
+    final last = _messages.lastWhere(
+        (m) => m.kind != ChatKind.system && m.kind != ChatKind.command,
+        orElse: () => const ChatMessage(ChatKind.system, ''));
+    if (last.sameAs(message)) return;
+    setState(() => _messages.add(message));
+  }
+
+  // A fala do aluno foi um comando: o balão mostra o comando em português.
+  void _replaceLastUserMessage(ChatMessage message) {
+    if (!mounted) return;
+    setState(() {
+      if (_messages.isNotEmpty && _messages.last.fromUser) {
+        _messages[_messages.length - 1] = message;
+      } else {
+        _messages.add(message);
+      }
+    });
+  }
+
 
   // Código do idioma da aula para STT e TTS (ex.: 'en_US').
   String get _localeId =>
@@ -300,6 +326,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
       // 1. IA fala. A resposta a um pedido de ajuda usa a voz do idioma
       // nativo, com as palavras entre chaves na voz do idioma da aula.
       // Ao retomar depois de uma pausa, a última fala é repetida.
+      _addMessage(_lastAiIsHelp
+          ? ChatMessage(ChatKind.help, _lastAiText, sentence: _helpSentence)
+          : ChatMessage(ChatKind.ai, _lastAiText));
       _sessionManager.transition(SessionState.aiSpeaking);
       if (_lastAiIsHelp) {
         await _speakMixed(_lastAiText);
@@ -331,7 +360,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
         _pendingFollowUp = null;
         _followUpSlower = false;
         _followUpSpaced = false;
-        _sessionManager.transition(SessionState.aiSpeaking); // atualiza o texto na tela
+        _addMessage(ChatMessage(ChatKind.ai, followUp));
+        _sessionManager.transition(SessionState.aiSpeaking);
         await _tts.speak(followUp,
             rate: slower ? _slowerRate : _rate, localeId: _localeId);
         if (_shouldStop()) break;
@@ -397,6 +427,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (_correctionStage == _CorrectionStage.reaction) {
       _lastAiText = _correctionReaction;
       _lastAiTargetText = _correctionReaction;
+      _addMessage(ChatMessage(ChatKind.ai, _correctionReaction));
       _sessionManager.transition(SessionState.aiSpeaking);
       await _tts.speak(_correctionReaction, rate: _rate, localeId: _localeId);
       if (_shouldStop()) return;
@@ -404,7 +435,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
 
     if (_correctionStage == _CorrectionStage.instruction) {
-      _sessionManager.transition(SessionState.correcting); // cartão na tela
+      _addMessage(ChatMessage(ChatKind.correction, _instructionPt,
+          hint: 'Diga a frase de novo, ou "repetir" para ouvir de novo.'));
+      _sessionManager.transition(SessionState.correcting);
       await _speakInstruction();
       if (_shouldStop()) return;
       _correctionStage = _CorrectionStage.prompt;
@@ -426,6 +459,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (detectCommand(result.transcript,
             allowed: const {VoiceCommand.repeatInstruction}) !=
         null) {
+      _showHeardCommand(VoiceCommand.repeatInstruction);
       _correctionStage = _CorrectionStage.instruction;
       return;
     }
@@ -545,7 +579,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _clearHelpCard();
     _inCorrection = false;
     final summary = _tracker.summary(DateTime.now());
-    _summary = summary;
+    if (!summary.isEmpty) {
+      _addMessage(ChatMessage(ChatKind.summary, '', summary: summary));
+    }
     // Para a voz e o microfone na hora e guarda a memória (ver _onStateChanged).
     _sessionManager.transition(SessionState.ended);
 
@@ -555,6 +591,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       await _speakMixed(summary.spokenText());
     }
     if (!mounted) return;
+    _addMessage(ChatMessage(ChatKind.ai, goodbyePhrase(_language)));
     await _tts.speak(goodbyePhrase(_language), rate: _rate, localeId: _localeId);
     if (!mounted) return;
     await Future.delayed(_returnHomeDelay);
@@ -632,6 +669,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (_pauseListening) return;
     _pauseListening = true;
     try {
+      _addMessage(const ChatMessage(ChatKind.system,
+          'Aula pausada. Diga "continuar" para voltar, ou "encerrar".'));
       await _tts.speak(pausedPrompt,
           rate: _rate, localeId: nativeLanguage.localeId);
       while (mounted && _sessionManager.state == SessionState.paused) {
@@ -674,7 +713,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // próxima resposta do aluno que não seja outro pedido de ajuda.
     if (turn.isHelp) {
       _helpSentence = _lastAiTargetText;
-      _helpExplanation = turn.text;
       _tracker.addWords(targetWords(turn.text)); // para o resumo da aula
     } else {
       _clearHelpCard();
@@ -683,7 +721,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _clearHelpCard() {
     _helpSentence = null;
-    _helpExplanation = null;
   }
 
   SpeechRate get _rate => _config?.speechRate ?? SpeechRate.normal;
@@ -728,52 +765,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _heardCommand = null;
     _lastSttError = _stt.lastError;
     _lastSttDebug = _stt.debugInfo;
+    final transcript = result.transcript.trim();
+    // Silêncio: nada do lado do aluno (ele não disse nada). A reação da IA
+    // (a pergunta repetida) aparece do lado dela.
+    // Balão novo mesmo se o aluno repetir a mesma frase.
+    if (mounted && transcript.isNotEmpty) {
+      setState(() => _messages.add(ChatMessage(ChatKind.user, transcript)));
+    }
   }
 
   // A fala foi um comando: o balão "Você" mostra o comando em português, e
   // não a tradução para o idioma da aula (ex.: "Encerrar a aula").
   void _showHeardCommand(VoiceCommand command) {
     _heardCommand = commandLabel(command);
-  }
-
-  // Última fala do aluno, como parte da conversa.
-  Widget _buildHeard() {
-    final heard = _lastHeard;
-    if (heard == null) return const SizedBox.shrink();
-    final empty = heard.transcript.isEmpty;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.grey.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'Você',
-            style: TextStyle(
-                fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _heardCommand ??
-                (empty
-                    ? 'Não consegui ouvir. Tente de novo.'
-                    : '"${heard.transcript}"'),
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 16,
-              fontStyle: empty ? FontStyle.italic : FontStyle.normal,
-            ),
-          ),
-        ],
-      ),
-    );
+    _replaceLastUserMessage(ChatMessage(ChatKind.command, _heardCommand!));
   }
 
   // Debug: confiança (ou motivo da falha) do reconhecimento e IA em uso.
@@ -838,186 +843,109 @@ class _ConversationScreenState extends State<ConversationScreen> {
       );
 
   @override
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([_sessionManager, showDebugInfo]),
       builder: (context, _) {
-        final debug = showDebugInfo.value;
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(_profile?.targetLanguage ?? 'Sessão de conversação'),
-            bottom: _profile != null
-                ? PreferredSize(
-                    preferredSize: const Size.fromHeight(44),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _AppBarBadge(
-                            icon: Icons.school_outlined,
-                            label: _profile!.cefrLevel.label,
-                          ),
-                          const SizedBox(width: 8),
-                          _AppBarBadge(
-                            icon: Icons.topic_outlined,
-                            label: _config?.topic ?? 'Tema livre',
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Expanded(child: _buildStateView(_sessionManager.state)),
-                _buildHeard(),
-                if (debug)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      _debugLine,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 14, fontStyle: FontStyle.italic),
-                    ),
-                  ),
-                _buildControls(),
-                if (debug) _buildDebugBar(),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
+        final state = _sessionManager.state;
+        final paused = state == SessionState.paused;
+        final isActive = state == SessionState.ready ||
+            state == SessionState.aiSpeaking ||
+            state == SessionState.listening ||
+            state == SessionState.processing ||
+            state == SessionState.correcting ||
+            state == SessionState.interval;
+        final profile = _profile;
+
+        return ValueListenableBuilder<int>(
+          valueListenable: _intervalRemaining,
+          builder: (context, left, _) {
+            final total = _config?.spacedInterval.inSeconds ?? 0;
+            final inInterval = state == SessionState.interval && total > 0;
+            return ChatLayout(
+              title: profile?.targetLanguage ?? 'Aula',
+              subtitle: profile == null
+                  ? null
+                  : '${profile.cefrLevel.label} · ${_config?.topic ?? 'Tema livre'}',
+              messages: _messages,
+              controller: _chatScroll,
+              color: stateColor(state, correcting: _inCorrection),
+              motion: orbMotion(state),
+              activity: _activity(state),
+              progress: inInterval ? left / total : null,
+              onOrbTap: state == SessionState.interval ? _finishInterval : null,
+              note: _statusNote(state),
+              placeholder: state == SessionState.noPermission
+                  ? _NoPermissionView(isPermanent: false, onRetry: _prepare)
+                  : null,
+              debugPanel: showDebugInfo.value ? _buildDebugPanel() : null,
+              leftButton: CornerButton(
+                icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                label: paused ? 'Continuar' : 'Pausar',
+                onTap: isActive
+                    ? () => _sessionManager.transition(SessionState.paused)
+                    : paused
+                        ? _resumeSession
+                        : null,
+              ),
+              rightButton: CornerButton(
+                icon: Icons.close_rounded,
+                label: 'Encerrar',
+                color: ChatColors.error,
+                // Mesmo caminho do comando de voz: resumo, despedida e Home.
+                onTap: isActive || paused ? _endSession : null,
+              ),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildStateView(SessionState state) {
-    // Cartão de correção: durante a instrução, a pergunta e a escuta da nova
-    // tentativa.
-    if (_inCorrection &&
-        _correctionStage != _CorrectionStage.reaction &&
-        (state == SessionState.correcting ||
-            state == SessionState.listening)) {
-      return _CorrectionView(
-        instruction: displayText(_instructionPt),
-        listening: state == SessionState.listening,
-      );
-    }
+  // Três pontos no balão: a IA pensando, ou o aluno falando (escuta da
+  // resposta; não no intervalo nem na pausa, que só esperam comandos).
+  ChatActivity _activity(SessionState state) => switch (state) {
+        SessionState.processing ||
+        SessionState.preparing =>
+          ChatActivity.aiThinking,
+        SessionState.listening => ChatActivity.userSpeaking,
+        _ => ChatActivity.none,
+      };
 
-    // Cartão de ajuda: durante a explicação, a pergunta mais simples e a
-    // escuta da resposta.
-    final explanation = _helpExplanation;
-    if (explanation != null &&
-        (state == SessionState.aiSpeaking ||
-            state == SessionState.listening)) {
-      final listening = state == SessionState.listening;
-      final explaining = _lastAiText == explanation;
-      return _HelpView(
-        sentence: _helpSentence,
-        explanation: explanation,
-        statusIcon: listening ? Icons.mic : Icons.volume_up_outlined,
-        statusColor: listening ? Colors.red : const Color(0xFF176B65),
-        status: listening
-            ? 'Ouvindo...'
-            : explaining
-                ? 'IA explicando...'
-                : 'IA falando: "${displayText(_lastAiText)}"',
-      );
-    }
+  // Aviso curto acima da barra, só quando não dá para entender só pela cor.
+  String? _statusNote(SessionState state) => switch (state) {
+        SessionState.interval =>
+          'Diga "continuar" ou toque no círculo para seguir agora.',
+        SessionState.noConnectivity => 'Sem conexão. Verifique sua rede.',
+        SessionState.reconnecting => 'Reconectando...',
+        SessionState.processingTimeout ||
+        SessionState.ttsUnavailable ||
+        SessionState.serviceUnavailable ||
+        SessionState.interrupted ||
+        SessionState.lowConfidenceRetry =>
+          'Algo deu errado. Tente novamente.',
+        _ => null,
+      };
 
-    return switch (state) {
-      SessionState.preparing => const _StatusView(
-          icon: Icons.hourglass_top,
-          message: 'Preparando sessão...',
+  // Debug: linha pequena no topo, com o botão de forçar estado.
+  Widget _buildDebugPanel() {
+    return Container(
+      width: double.infinity,
+      color: Colors.black54,
+      constraints: const BoxConstraints(maxHeight: 150),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_debugLine,
+                style: const TextStyle(fontSize: 11, color: ChatColors.muted)),
+            const SizedBox(height: 4),
+            _buildDebugBar(),
+          ],
         ),
-      SessionState.ready => const _StatusView(
-          icon: Icons.check_circle_outline,
-          color: Color(0xFF176B65),
-          message: 'Sessão pronta!\nA IA vai iniciar em instantes.',
-        ),
-      SessionState.noPermission => _NoPermissionView(
-          isPermanent: false,
-          onRetry: _prepare,
-        ),
-      SessionState.aiSpeaking => _StatusView(
-          icon: Icons.volume_up_outlined,
-          color: const Color(0xFF176B65),
-          message: 'IA falando...\n\n"${displayText(_lastAiText)}"',
-        ),
-      SessionState.listening => const _StatusView(
-          icon: Icons.mic,
-          color: Colors.red,
-          message: 'Ouvindo...',
-        ),
-      SessionState.processing => const _StatusView(
-          icon: Icons.sync,
-          message: 'Processando...',
-        ),
-      SessionState.correcting => _CorrectionView(
-          instruction: displayText(_instructionPt),
-          listening: false,
-        ),
-      SessionState.interval => _IntervalView(
-          remaining: _intervalRemaining,
-          comment: displayText(_lastAiText),
-          onContinue: _finishInterval,
-        ),
-      SessionState.paused => _PausedView(onResume: _resumeSession),
-      SessionState.ended => _summary != null && !_summary!.isEmpty
-          ? _SummaryView(summary: _summary!)
-          : const _StatusView(
-              icon: Icons.flag_outlined,
-              message: 'Sessão encerrada.',
-            ),
-      SessionState.noConnectivity => const _StatusView(
-          icon: Icons.wifi_off,
-          message: 'Sem conexão. Verifique sua rede.',
-        ),
-      SessionState.reconnecting => const _StatusView(
-          icon: Icons.wifi_find,
-          message: 'Reconectando...',
-        ),
-      _ => const _StatusView(
-          icon: Icons.error_outline,
-          message: 'Algo deu errado. Tente novamente.',
-        ),
-    };
-  }
-
-  Widget _buildControls() {
-    final state = _sessionManager.state;
-    final isActive = state == SessionState.ready ||
-        state == SessionState.aiSpeaking ||
-        state == SessionState.listening ||
-        state == SessionState.processing ||
-        state == SessionState.correcting ||
-        state == SessionState.interval;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _ControlButton(
-          icon: state == SessionState.paused ? Icons.play_arrow : Icons.pause,
-          label: state == SessionState.paused ? 'Retomar' : 'Pausar',
-          onTap: isActive
-              ? () => _sessionManager.transition(SessionState.paused)
-              : state == SessionState.paused
-                  ? _resumeSession
-                  : null,
-        ),
-        _ControlButton(
-          icon: Icons.stop,
-          label: 'Encerrar',
-          color: Colors.red,
-          // Mesmo caminho do comando de voz: resumo, despedida e volta à Home.
-          onTap: isActive || state == SessionState.paused ? _endSession : null,
-        ),
-      ],
+      ),
     );
   }
 
@@ -1103,35 +1031,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
 // — Views —
 
-class _StatusView extends StatelessWidget {
-  final IconData icon;
-  final String message;
-  final Color? color;
-
-  const _StatusView({required this.icon, required this.message, this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    // Rolável: textos longos da IA não estouram a altura da tela.
-    return Center(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 72, color: color ?? Colors.grey),
-            const SizedBox(height: 24),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _NoPermissionView extends StatelessWidget {
   final bool isPermanent;
   final VoidCallback onRetry;
@@ -1164,389 +1063,6 @@ class _NoPermissionView extends StatelessWidget {
   }
 }
 
-class _PausedView extends StatelessWidget {
-  final VoidCallback onResume;
-
-  const _PausedView({required this.onResume});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.pause_circle, size: 72, color: Color(0xFF176B65)),
-          const SizedBox(height: 24),
-          const Text('Sessão pausada', style: TextStyle(fontSize: 20)),
-          const SizedBox(height: 8),
-          const Text('Diga "continuar" para retomar, ou "encerrar".',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: Colors.grey)),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.play_arrow),
-            label: const Text('Retomar'),
-            onPressed: onResume,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Cartão de ajuda: a frase sobre a qual o aluno pediu ajuda (com as palavras
-/// explicadas em destaque), a explicação e o que o app está fazendo agora.
-class _HelpView extends StatelessWidget {
-  final String? sentence;
-  final String explanation; // com as chaves do marcador de idioma
-  final IconData statusIcon;
-  final Color statusColor;
-  final String status;
-
-  const _HelpView({
-    required this.sentence,
-    required this.explanation,
-    required this.statusIcon,
-    required this.statusColor,
-    required this.status,
-  });
-
-  static const _blue = Color(0xFF1E5AA8);
-
-  @override
-  Widget build(BuildContext context) {
-    final sentence = this.sentence;
-    const label = TextStyle(
-        fontSize: 13, fontWeight: FontWeight.bold, color: _blue);
-
-    return Center(
-      child: SingleChildScrollView(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 8),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: _blue.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _blue.withValues(alpha: 0.35)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (sentence != null && sentence.isNotEmpty) ...[
-                const Text('A FRASE', style: label),
-                const SizedBox(height: 6),
-                Text.rich(
-                  TextSpan(
-                    style: const TextStyle(
-                        fontSize: 18, fontStyle: FontStyle.italic),
-                    children: [
-                      for (final part
-                          in highlightWords(sentence, targetWords(explanation)))
-                        TextSpan(
-                          text: part.text,
-                          style: part.highlight
-                              ? const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontStyle: FontStyle.normal,
-                                  color: _blue)
-                              : null,
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
-              const Text('EXPLICAÇÃO', style: label),
-              const SizedBox(height: 6),
-              Text(displayText(explanation),
-                  style: const TextStyle(fontSize: 18)),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Icon(statusIcon, color: statusColor, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(status,
-                        style: const TextStyle(
-                            fontSize: 14, color: Colors.grey)),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Resumo da aula, mostrado no fim enquanto a IA fala o resumo e se despede.
-class _SummaryView extends StatelessWidget {
-  final LessonSummary summary;
-  const _SummaryView({required this.summary});
-
-  static const _accent = Color(0xFF176B65);
-
-  @override
-  Widget build(BuildContext context) {
-    const label =
-        TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: _accent);
-
-    return Center(
-      child: SingleChildScrollView(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 8),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: _accent.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _accent.withValues(alpha: 0.35)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Row(
-                children: [
-                  Icon(Icons.flag_outlined, color: _accent),
-                  SizedBox(width: 8),
-                  Text('Resumo da aula',
-                      style:
-                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text('${summary.durationLabel} de prática · '
-                  '${summary.answers} '
-                  '${summary.answers == 1 ? 'fala' : 'falas'}'),
-              const SizedBox(height: 16),
-              const Text('PARA REVISAR', style: label),
-              const SizedBox(height: 6),
-              if (summary.corrections.isEmpty)
-                const Text('Nenhuma correção hoje.',
-                    style: TextStyle(color: Colors.grey))
-              else
-                for (final c in summary.corrections)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text('• $c', style: const TextStyle(fontSize: 16)),
-                  ),
-              if (summary.words.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const Text('PALAVRAS NOVAS', style: label),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final w in summary.words) Chip(label: Text(w)),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 20),
-              const Text('Voltando para a tela inicial...',
-                  style: TextStyle(fontSize: 13, color: Colors.grey)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Intervalo do modo intervalado: o último comentário da IA, a contagem até a
-/// próxima pergunta e como seguir antes.
-class _IntervalView extends StatelessWidget {
-  final ValueNotifier<int> remaining;
-  final String comment;
-  final VoidCallback onContinue;
-
-  const _IntervalView({
-    required this.remaining,
-    required this.comment,
-    required this.onContinue,
-  });
-
-  static String _clock(int seconds) =>
-      '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.hourglass_bottom,
-                size: 64, color: Color(0xFF176B65)),
-            const SizedBox(height: 16),
-            if (comment.isNotEmpty) ...[
-              Text('"$comment"',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 18, fontStyle: FontStyle.italic)),
-              const SizedBox(height: 24),
-            ],
-            const Text('Próxima pergunta em',
-                style: TextStyle(fontSize: 15, color: Colors.grey)),
-            ValueListenableBuilder<int>(
-              valueListenable: remaining,
-              builder: (context, s, _) => Text(_clock(s),
-                  style: const TextStyle(
-                      fontSize: 40, fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(height: 8),
-            const Text('Diga "continuar" para seguir agora.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 15, color: Colors.grey)),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.skip_next),
-              label: const Text('Continuar agora'),
-              onPressed: onContinue,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 /// Etapas da correção por voz.
 enum _CorrectionStage { reaction, instruction, prompt, listening }
-
-/// Cartão de correção: a instrução e o que o app está fazendo agora.
-/// Sem botões: o aluno responde por voz.
-class _CorrectionView extends StatelessWidget {
-  final String instruction;
-  final bool listening;
-
-  const _CorrectionView({required this.instruction, required this.listening});
-
-  @override
-  Widget build(BuildContext context) {
-    // Rolável: instruções longas da IA não estouram a altura da tela.
-    return Center(
-      child: SingleChildScrollView(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 8),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: Colors.orange.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.edit_note, size: 48, color: Colors.orange),
-              const SizedBox(height: 16),
-              const Text(
-                'Atenção',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.orange),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                instruction,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 18),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(listening ? Icons.mic : Icons.volume_up_outlined,
-                      color:
-                          listening ? Colors.red : const Color(0xFF176B65),
-                      size: 20),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      listening
-                          ? 'Ouvindo... diga a frase de novo, ou "repetir"'
-                          : 'IA explicando...',
-                      style:
-                          const TextStyle(fontSize: 15, color: Colors.grey),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ControlButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final Color? color;
-
-  const _ControlButton({
-    required this.icon,
-    required this.label,
-    this.onTap,
-    this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton.filled(
-          icon: Icon(icon),
-          iconSize: 32,
-          style: IconButton.styleFrom(
-            backgroundColor: onTap == null
-                ? Colors.grey.shade300
-                : color ?? const Color(0xFF176B65),
-          ),
-          onPressed: onTap,
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 13)),
-      ],
-    );
-  }
-}
-
-class _AppBarBadge extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _AppBarBadge({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 17, color: Colors.white),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-                fontSize: 15,
-                color: Colors.white,
-                fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-}

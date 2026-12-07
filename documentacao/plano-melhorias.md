@@ -326,7 +326,25 @@ para o carro fica para depois. Ordem:
      para avançar mais depois.
    - **Tela acesa:** durante a aula, a tela não apaga nem bloqueia (wakelock). Com o app
      em segundo plano, a aula ainda para.
-4. Melhorias visuais (ideias do usuário). ← **próximo**
+4. Melhorias visuais (ideias do usuário), na tela da aula: ← **em andamento**
+   - ~~Etapa 1: conversa como mensageiro~~ — **feito.** Tema escuro; balões do aluno à
+     direita (degradê azul-violeta) e da IA à esquerda; correção, ajuda e resumo como
+     balões com etiqueta e cor própria; comando mostrado em português; silêncio não
+     aparece do lado do aluno; três pontos animados quando a IA processa ou o app
+     ouve; lista ancorada no fim, que volta ao fim a cada interação; largura máxima no
+     tablet. Botões nos cantos: Pausar/Continuar e Encerrar. Sem ícones de estado: o
+     estado é mostrado por cores (ouvindo verde-água, falando violeta, processando
+     âmbar, correção laranja, intervalo azul, pausado cinza, erro vermelho).
+   - ~~Etapa 2: o "organismo" da IA~~ — **feito.** Camadas translúcidas que mudam de
+     forma, giram e respiram, na cor do estado; agitação e ritmo por estado
+     (`orbMotion`); anel do intervalo em volta.
+   - ~~Etapa 3: contorno da tela~~ — **feito.** Luz que corre pela borda da tela, na cor
+     e no ritmo do estado.
+   - Etapa 4 (opcional): organismo e contorno reagindo ao volume das vozes.
+   - Prévias da tela sem abrir o app: `flutter test tool/chat_preview_test.dart`
+     (imagens em `build/preview/`).
+   - Pendente fora do app: o Flutter 3.50 exige o Modo de desenvolvedor do Windows
+     (links simbólicos dos plugins) para compilar.
 5. Cenas de role-play (etapa 5).
 6. Personalização (etapa 7) e hábito (etapa 8).
 
