@@ -10,7 +10,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ai_language_app/app/brand.dart';
 import 'package:ai_language_app/domain/session/lesson_summary.dart';
+import 'package:ai_language_app/features/home/home_screen.dart';
+import 'package:ai_language_app/features/settings/settings_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ai_language_app/domain/session/session_state.dart';
 import 'package:ai_language_app/features/conversation/chat_widgets.dart';
 
@@ -27,13 +31,15 @@ Future<void> _loadFonts() async {
     await loader.load();
   }
 
-  await load('Roboto', [
-    'roboto-regular.ttf',
-    'roboto-medium.ttf',
-    'roboto-bold.ttf',
-    'roboto-italic.ttf',
-  ]);
   await load('MaterialIcons', ['materialicons-regular.otf']);
+  // Fonte da marca, dos assets do app.
+  final brand = FontLoader(Brand.font);
+  for (final f in Directory('assets/fonts').listSync().whereType<File>()) {
+    if (f.path.endsWith('.ttf')) {
+      brand.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+    }
+  }
+  await brand.load();
 }
 
 List<ChatMessage> _sample() {
@@ -78,7 +84,7 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
   final key = GlobalKey();
   await tester.pumpWidget(MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(fontFamily: 'Roboto'),
+    theme: buildAppTheme(),
     home: RepaintBoundary(
       key: key,
       child: ChatLayout(
@@ -132,7 +138,7 @@ Future<void> _orbs(WidgetTester tester) async {
   final key = GlobalKey();
   await tester.pumpWidget(MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(fontFamily: 'Roboto'),
+    theme: buildAppTheme(),
     home: RepaintBoundary(
       key: key,
       child: Material(
@@ -184,16 +190,46 @@ Future<void> _orbs(WidgetTester tester) async {
   });
 }
 
+// Imagem de uma tela inteira do app.
+Future<void> _screen(
+    WidgetTester tester, String name, Size size, Widget screen) async {
+  tester.view.physicalSize = size * 2;
+  tester.view.devicePixelRatio = 2;
+  final key = GlobalKey();
+  await tester.pumpWidget(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildAppTheme(),
+    home: RepaintBoundary(key: key, child: screen),
+  ));
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    File('build/preview/$name.png')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
 void main() {
   testWidgets('prévia da tela da aula', (tester) async {
     await tester.runAsync(_loadFonts);
     await _shot(tester, 'celular_ouvindo', const Size(400, 860),
-        state: SessionState.listening, activity: ChatActivity.userSpeaking);
+        state: SessionState.listening, activity: ChatActivity.userSpeaking, end: true);
     await _shot(tester, 'celular_falando', const Size(400, 860),
         state: SessionState.aiSpeaking, end: true);
     await _shot(tester, 'tablet_intervalo', const Size(800, 1200),
         state: SessionState.interval, progress: 0.6);
     await _orbs(tester);
+    // ignore: invalid_use_of_visible_for_testing_member
+    SharedPreferences.setMockInitialValues({});
+    await _screen(tester, 'home', const Size(400, 860), const HomeScreen());
+    await _screen(
+        tester, 'configuracoes', const Size(400, 860), const SettingsScreen());
     addTearDown(tester.view.reset);
   });
 }

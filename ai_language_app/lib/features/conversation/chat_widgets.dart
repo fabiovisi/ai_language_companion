@@ -6,33 +6,31 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 
+import '../../app/brand.dart';
 import '../../core/services/speech_segments.dart';
 import '../../domain/session/lesson_summary.dart';
 import '../../domain/session/session_state.dart';
 
-/// Cores da tela da aula (tema escuro).
+/// Cores da tela da aula (vêm do padrão visual do app, brand.dart).
 abstract final class ChatColors {
-  static const backgroundTop = Color(0xFF111827);
-  static const background = Color(0xFF080C14);
-  static const aiBubble = Color(0xFF1A2230);
-  static const aiBorder = Color(0x14FFFFFF);
-  static const userBubbleA = Color(0xFF3B47C4);
-  static const userBubbleB = Color(0xFF5B3FC4);
-  static const panel = Color(0xFF121826);
-  static const text = Color(0xFFEDEFF5);
-  static const muted = Color(0xFF8A93A6);
+  static const backgroundTop = AppColors.backgroundTop;
+  static const background = AppColors.background;
+  static const aiBubble = AppColors.surfaceHigh;
+  static const aiBorder = AppColors.border;
+  static const panel = AppColors.surface;
+  static const text = AppColors.text;
+  static const muted = AppColors.textMuted;
   static const target = Color(0xFF8FD8FF); // palavras no idioma da aula
 
-  // Estados da aula.
-  static const listening = Color(0xFF2DD4BF); // verde-água
-  static const speaking = Color(0xFF8B7CFF); // azul-violeta
-  static const processing = Color(0xFFFFB547); // âmbar
-  static const correction = Color(0xFFFF8A4C); // laranja
-  static const paused = Color(0xFF7D8599); // cinza
-  static const interval = Color(0xFF5FA8FF); // azul suave
-  static const error = Color(0xFFFF5C6C); // vermelho
-  static const help = Color(0xFF5FA8FF);
-  static const summary = Color(0xFFC08BFF);
+  static const listening = AppColors.listening;
+  static const speaking = AppColors.speaking;
+  static const processing = AppColors.processing;
+  static const correction = AppColors.correction;
+  static const paused = AppColors.paused;
+  static const interval = AppColors.interval;
+  static const error = AppColors.error;
+  static const help = AppColors.help;
+  static const summary = AppColors.summary;
 }
 
 /// Cor que representa o estado da aula (círculo e contorno da tela).
@@ -85,8 +83,7 @@ class ChatMessage {
 /// Quem está "digitando": a IA processando, ou o aluno falando.
 enum ChatActivity { none, aiThinking, userSpeaking }
 
-const _bodyStyle =
-    TextStyle(fontSize: 16.5, color: ChatColors.text, height: 1.38);
+const _bodyStyle = AppText.body;
 
 /// Balão de uma mensagem.
 class ChatBubble extends StatelessWidget {
@@ -127,12 +124,18 @@ class ChatBubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (label != null) ...[
-            Text(label.toUpperCase(),
-                style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.1,
-                    color: accent)),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration:
+                    BoxDecoration(color: accent, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: AppText.label.copyWith(
+                      color: accent, fontWeight: FontWeight.w700)),
+            ]),
             const SizedBox(height: 6),
           ],
           _content(m),
@@ -199,10 +202,7 @@ class _BubbleFrame extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               gradient: user
-                  ? const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [ChatColors.userBubbleA, ChatColors.userBubbleB])
+                  ? AppColors.brandGradient
                   : null,
               color: user
                   ? null
@@ -363,11 +363,7 @@ class _SummaryContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const label = TextStyle(
-        fontSize: 11.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1.0,
-        color: ChatColors.muted);
+    const label = AppText.label;
     const body = TextStyle(fontSize: 15.5, color: ChatColors.text, height: 1.4);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,7 +374,7 @@ class _SummaryContent extends StatelessWidget {
             '${summary.answers == 1 ? 'fala' : 'falas'}',
             style: const TextStyle(fontSize: 15, color: ChatColors.text)),
         const SizedBox(height: 12),
-        const Text('PARA REVISAR', style: label),
+        const Text('Para revisar', style: label),
         const SizedBox(height: 4),
         if (summary.corrections.isEmpty)
           const Text('Nenhuma correção hoje.',
@@ -387,7 +383,7 @@ class _SummaryContent extends StatelessWidget {
           for (final c in summary.corrections) Text('• $c', style: body),
         if (summary.words.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('PALAVRAS NOVAS', style: label),
+          const Text('Palavras novas', style: label),
           const SizedBox(height: 4),
           Text(summary.words.join(' · '), style: body),
         ],
@@ -991,21 +987,14 @@ class ChatLayout extends StatelessWidget {
         ),
       ),
     );
-    // Tema escuro só na tela da aula.
-    return Theme(
-      data: ThemeData(
-        brightness: Brightness.dark,
-        colorSchemeSeed: ChatColors.speaking,
-      ),
-      child: Stack(
-        children: [
-          layout,
-          Positioned.fill(
-            child: ScreenGlow(
-                color: color, energy: motion.energy, pulse: motion.pulse),
-          ),
-        ],
-      ),
+    return Stack(
+      children: [
+        layout,
+        Positioned.fill(
+          child: ScreenGlow(
+              color: color, energy: motion.energy, pulse: motion.pulse),
+        ),
+      ],
     );
   }
 }

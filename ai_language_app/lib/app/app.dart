@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
+import 'brand.dart';
 import 'router.dart';
 
 class App extends StatelessWidget {
@@ -8,9 +9,9 @@ class App extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'AI Language Companion',
+      title: Brand.name,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.theme,
       initialRoute: AppRouter.home,
       routes: AppRouter.routes,
     );

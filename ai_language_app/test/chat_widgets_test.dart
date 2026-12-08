@@ -48,7 +48,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Yes, I love it.'), findsOneWidget);
-    expect(find.text('RESUMO DA AULA'), findsOneWidget);
+    expect(find.text('Resumo da aula'), findsOneWidget);
     expect(find.text('Pausar'), findsOneWidget);
   });
 

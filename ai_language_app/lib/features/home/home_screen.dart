@@ -5,6 +5,8 @@ import '../../core/drive_mode/drive_mode_provider.dart';
 import '../../core/storage/settings_controller.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/cefr_level_labels.dart';
+import '../../app/brand.dart';
+import '../common/brand_mark.dart';
 import '../common/option_widgets.dart';
 import '../settings/settings_screen.dart';
 
@@ -58,7 +60,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Language Companion'),
+        title: const BrandMark(),
+        titleSpacing: Space.s,
         actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined),

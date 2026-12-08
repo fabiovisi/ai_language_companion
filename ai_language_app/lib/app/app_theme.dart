@@ -1,19 +1,8 @@
-
 import 'package:flutter/material.dart';
 
+import 'brand.dart';
+
 class AppTheme {
-  static ThemeData get lightTheme {
-    return ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF176B65),
-        brightness: Brightness.light,
-      ),
-      useMaterial3: true,
-      scaffoldBackgroundColor: const Color(0xFFF5F7F7),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFF176B65),
-        foregroundColor: Colors.white,
-      ),
-    );
-  }
+  /// Tema escuro único, com a fonte e as cores da marca (ver brand.dart).
+  static ThemeData get theme => buildAppTheme();
 }
