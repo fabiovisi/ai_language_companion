@@ -19,6 +19,7 @@ import '../../core/services/stt_service.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/services/neural_tts_service.dart';
+import '../../core/services/voice_level.dart';
 import '../../core/services/conversation_prompt.dart' show previousLessonText;
 import '../../core/services/conversation_service.dart';
 import '../../core/services/gemini_conversation_service.dart';
@@ -871,6 +872,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
               controller: _chatScroll,
               color: stateColor(state, correcting: _inCorrection),
               motion: orbMotion(state),
+              level: voiceLevel,
               activity: _activity(state),
               progress: inInterval ? left / total : null,
               onOrbTap: state == SessionState.interval ? _finishInterval : null,
@@ -1019,6 +1021,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void dispose() {
     _stt.cancel(); // desliga o microfone ao sair da tela
     _tts.stop(); // interrompe a voz ao sair da tela
+    voiceLevel.value = 0; // o círculo volta ao repouso
     unawaited(WakelockPlus.disable().catchError((_) {})); // a tela volta a apagar
     // Saiu sem encerrar (ex.: botão voltar): guarda o que falta na memória.
     // Usa só o serviço e o armazenamento, não a tela.

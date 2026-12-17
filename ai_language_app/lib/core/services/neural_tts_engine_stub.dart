@@ -1,7 +1,12 @@
 import 'neural_voices.dart';
 
 /// Áudio gerado: WAV pronto para tocar, duração e tempo que levou para gerar.
-typedef GeneratedSpeech = ({String path, Duration length, Duration took});
+typedef GeneratedSpeech = ({
+  String path,
+  Duration length,
+  Duration took,
+  List<double> envelope, // volume a cada envelopeHop, para o círculo pulsar
+});
 
 /// No navegador não há vozes neurais: [create] devolve null e o app usa a
 /// voz do navegador.

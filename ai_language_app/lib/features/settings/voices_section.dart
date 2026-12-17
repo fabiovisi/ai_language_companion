@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/brand.dart';
 import '../../core/services/neural_tts_engine.dart';
 import '../../core/services/neural_tts_service.dart';
 import '../../core/services/neural_voices.dart';
@@ -106,54 +107,94 @@ class _VoicesSectionState extends State<VoicesSection> {
   @override
   Widget build(BuildContext context) {
     final engine = _engine;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(
-                'Vozes mais naturais, geradas no próprio aparelho, sem '
-                'internet. Sem a voz baixada, a aula usa a voz do sistema.',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
+    return Container(
+      margin: const EdgeInsets.only(bottom: Space.s),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(Radii.m),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.s),
+            child: Text(
+              'Vozes mais naturais, geradas no próprio aparelho, sem '
+              'internet. Sem a voz baixada, a aula usa a voz do sistema.',
+              style: AppText.caption,
             ),
-            if (!_loaded)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Carregando...'),
-              )
-            else if (engine == null)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Vozes naturais indisponíveis neste aparelho.'),
-              )
-            else
-              for (final voice in neuralVoices) _voiceTile(engine, voice),
-          ],
-        ),
+          ),
+          if (!_loaded)
+            const Padding(
+              padding: EdgeInsets.all(Space.l),
+              child: Text('Carregando...', style: AppText.caption),
+            )
+          else if (engine == null)
+            const Padding(
+              padding: EdgeInsets.all(Space.l),
+              child: Text('Vozes naturais indisponíveis neste aparelho.',
+                  style: AppText.caption),
+            )
+          else
+            for (var i = 0; i < neuralVoices.length; i++) ...[
+              if (i > 0)
+                const Divider(indent: Space.l, endIndent: Space.l),
+              _voiceTile(engine, neuralVoices[i]),
+            ],
+          const SizedBox(height: Space.s),
+        ],
       ),
     );
   }
+
+  Widget _icon() => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(Radii.s + 2),
+        ),
+        child: const Icon(Icons.record_voice_over_rounded,
+            color: AppColors.primary, size: 22),
+      );
 
   Widget _voiceTile(NeuralTtsEngine engine, NeuralVoice voice) {
     final progress = _downloads[voice.folder];
     if (progress != null) {
       return ValueListenableBuilder<double?>(
         valueListenable: progress,
-        builder: (context, p, _) => ListTile(
-          title: Text('${voice.language} · ${voice.name}'),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        builder: (context, p, _) => Padding(
+          padding: const EdgeInsets.symmetric(
+              horizontal: Space.l, vertical: Space.s),
+          child: Row(
             children: [
-              Text(p == null
-                  ? 'Instalando...'
-                  : 'Baixando ${(p * 100).round()}% de ${voice.sizeMb} MB'),
-              const SizedBox(height: 4),
-              LinearProgressIndicator(value: p),
+              _icon(),
+              const SizedBox(width: Space.m),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${voice.language} · ${voice.name}',
+                        style: AppText.subtitle.copyWith(fontSize: 15)),
+                    const SizedBox(height: 2),
+                    Text(
+                        p == null
+                            ? 'Instalando...'
+                            : 'Baixando ${(p * 100).round()}% de ${voice.sizeMb} MB',
+                        style: AppText.caption),
+                    const SizedBox(height: Space.s),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(Radii.pill),
+                      child: LinearProgressIndicator(
+                        value: p,
+                        minHeight: 5,
+                        backgroundColor: AppColors.surfaceHigh,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -161,30 +202,52 @@ class _VoicesSectionState extends State<VoicesSection> {
     }
     final installed = engine.hasVoice(voice);
     final playing = _playing == voice.folder;
-    return ListTile(
-      title: Text('${voice.language} · ${voice.name}'),
-      subtitle: Text(installed ? 'Instalada' : 'Não baixada · ${voice.sizeMb} MB'),
-      trailing: installed
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
+    return Padding(
+      padding:
+          const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.xs),
+      child: Row(
+        children: [
+          _icon(),
+          const SizedBox(width: Space.m),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  tooltip: playing ? 'Parar' : 'Ouvir',
-                  icon: Icon(playing ? Icons.stop : Icons.play_arrow),
-                  onPressed: () => _listen(voice),
-                ),
-                IconButton(
-                  tooltip: 'Apagar',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _delete(voice),
+                Text('${voice.language} · ${voice.name}',
+                    style: AppText.subtitle.copyWith(fontSize: 15)),
+                const SizedBox(height: 2),
+                Text(
+                  installed ? 'Instalada' : 'Não baixada · ${voice.sizeMb} MB',
+                  style: AppText.caption.copyWith(
+                      color: installed ? AppColors.listening : null),
                 ),
               ],
-            )
-          : IconButton(
+            ),
+          ),
+          if (installed) ...[
+            IconButton(
+              tooltip: playing ? 'Parar' : 'Ouvir',
+              icon: Icon(
+                  playing ? Icons.stop_circle_rounded : Icons.play_circle_rounded,
+                  color: AppColors.primary,
+                  size: 30),
+              onPressed: () => _listen(voice),
+            ),
+            IconButton(
+              tooltip: 'Apagar',
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: AppColors.textMuted),
+              onPressed: () => _delete(voice),
+            ),
+          ] else
+            IconButton(
               tooltip: 'Baixar',
-              icon: const Icon(Icons.download),
+              icon: const Icon(Icons.download_rounded,
+                  color: AppColors.primary, size: 28),
               onPressed: () => _download(voice),
             ),
+        ],
+      ),
     );
   }
 }

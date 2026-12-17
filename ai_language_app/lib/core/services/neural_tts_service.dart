@@ -8,6 +8,7 @@ import 'device_tts_service.dart';
 import 'neural_tts_engine.dart';
 import 'neural_voices.dart';
 import 'tts_service.dart';
+import 'voice_level.dart';
 
 /// Voz neural gerada no próprio aparelho (sherpa-onnx), em teste.
 ///
@@ -118,12 +119,22 @@ class NeuralTtsService implements TtsService {
     final sub = player.onPlayerComplete.listen((_) {
       if (!done.isCompleted) done.complete();
     });
+    Timer? levelTimer;
     try {
       await player.play(DeviceFileSource(speech.path, mimeType: 'audio/wav'));
+      // O círculo pulsa com o volume da voz: lê o volume de cada instante.
+      final clock = Stopwatch()..start();
+      levelTimer = Timer.periodic(envelopeHop, (_) {
+        final i = clock.elapsedMilliseconds ~/ envelopeHop.inMilliseconds;
+        voiceLevel.value =
+            i < speech.envelope.length ? speech.envelope[i] : 0.0;
+      });
       // Segurança: se o aviso de fim não chegar, não trava a aula.
       await done.future
           .timeout(speech.length + const Duration(seconds: 3), onTimeout: () {});
     } finally {
+      levelTimer?.cancel();
+      voiceLevel.value = 0;
       await sub.cancel();
       _playing = null;
     }

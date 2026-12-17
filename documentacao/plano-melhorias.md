@@ -340,7 +340,26 @@ para o carro fica para depois. Ordem:
      (`orbMotion`); anel do intervalo em volta.
    - ~~Etapa 3: contorno da tela~~ — **feito.** Luz que corre pela borda da tela, na cor
      e no ritmo do estado.
-   - Etapa 4 (opcional): organismo e contorno reagindo ao volume das vozes.
+   - ~~Padrão visual único~~ — **feito.** Nome provisório **Prosa** (conversa, bate-papo),
+     símbolo de dois balões que se cruzam (o organismo animado fica só na aula), fonte
+     Plus Jakarta Sans (licença OFL, dentro do app), tema escuro em todo o app, cores,
+     tamanhos e espaçamentos em lib/app/brand.dart.
+   - ~~Tela inicial~~ — **feito.** Saudação pela hora, cartão da prática (idioma, nível,
+     ritmo), 8 temas em cartões com ícone e cor, botão fixo \"Começar a conversar\".
+   - ~~Acabamento da aula~~ — **feito.** Balões entram com animação, avisos de pausa e erro
+     em pílulas, cabeçalho alinhado à coluna da conversa.
+   - ~~Configurações~~ — **feito.** Mesmo padrão: fundo em degradê, largura limitada no
+     tablet, cartões de vozes e de memória redesenhados.
+   - ~~Ícone do aplicativo~~ — **feito.** Símbolo dos dois balões em fundo escuro (ícone
+     adaptável do Android e ícones do navegador), nome do app Prosa. As imagens saem de
+     `tool/gen_icon_test.dart` e os tamanhos, de `dart run flutter_launcher_icons`.
+   - ~~Círculo e contorno reagindo ao volume~~ — **feito.** O volume da voz do aluno vem do
+     detector de fala do microfone; o da voz natural da IA, do áudio gerado (um valor a
+     cada 40 ms). Com a voz do sistema, que não expõe o áudio, o círculo segue só o
+     ritmo do estado.
+   - Ajustes de desempenho: espera de fim de fala em 2,5 s (era 3 s); lista de perguntas
+     respondidas menor (12 trocas); histórico sem campos vazios; revisão da aula sem
+     frases quase repetidas. Medir no tablet com o debug (Whisper, IA e voz).
    - Prévias da tela sem abrir o app: `flutter test tool/chat_preview_test.dart`
      (imagens em `build/preview/`).
    - Pendente fora do app: o Flutter 3.50 exige o Modo de desenvolvedor do Windows

@@ -7,7 +7,7 @@ import '../../core/drive_mode/drive_mode_provider.dart';
 import '../../core/storage/settings_controller.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/cefr_level_labels.dart';
-import '../common/brand_mark.dart';
+import '../common/app_screen.dart';
 import '../common/option_widgets.dart';
 import '../common/primary_button.dart';
 import '../settings/settings_screen.dart';
@@ -109,137 +109,65 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: AppColors.screenGradient),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              // Tablet: o conteúdo não se espalha pela tela inteira.
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ValueListenableBuilder<AppSettings>(
-                valueListenable: appSettings,
-                builder: (context, s, _) {
-                  final selected = s.topic ?? freeTopicName;
-                  return Column(
-                    children: [
-                      // Topo na mesma coluna do conteúdo (alinha no tablet).
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.xl,
-                          Space.m,
-                          Space.s,
-                          0,
-                        ),
-                        child: Row(
-                          children: [
-                            const BrandMark(size: 28),
-                            const Spacer(),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.settings_rounded,
-                                color: AppColors.textMuted,
-                              ),
-                              tooltip: 'Configurações',
-                              onPressed: _openSettings,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        // A lista some aos poucos atrás do botão, sem corte seco.
-                        child: ShaderMask(
-                          blendMode: BlendMode.dstIn,
-                          shaderCallback: (rect) => const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black,
-                              Colors.black,
-                              Colors.transparent,
-                            ],
-                            stops: [0.0, 0.94, 1.0],
-                          ).createShader(rect),
-                          child: ListView(
-                            padding: const EdgeInsets.fromLTRB(
-                              Space.xl,
-                              Space.l,
-                              Space.xl,
-                              Space.xl,
-                            ),
-                            children: [
-                              Text(
-                                greetingFor(DateTime.now()),
-                                style: AppText.caption.copyWith(fontSize: 15),
-                              ),
-                              const SizedBox(height: Space.xs),
-                              const Text(
-                                'Vamos conversar?',
-                                style: AppText.display,
-                              ),
-                              const SizedBox(height: Space.xl),
-                              _PracticeCard(
-                                title:
-                                    '${s.targetLanguage} · '
-                                    '${s.cefrLevel.label}',
-                                subtitle:
-                                    'Fala '
-                                    '${SettingsScreen.speechRateLabel(s.speechRate).toLowerCase()}'
-                                    ' · ${SettingsScreen.paceLabel(s.mode, s.intervalSeconds).toLowerCase()}',
-                                onTap: _openSettings,
-                              ),
-                              const SizedBox(height: Space.xl),
-                              const SectionLabel('Sobre o que conversar?'),
-                              LayoutBuilder(
-                                builder: (context, c) {
-                                  const gap = Space.m;
-                                  final w = (c.maxWidth - gap) / 2;
-                                  return Wrap(
-                                    spacing: gap,
-                                    runSpacing: gap,
-                                    children: [
-                                      for (final t in homeTopics)
-                                        SizedBox(
-                                          width: w,
-                                          // Mesma altura nos dois lados; mais baixa
-                                          // quando os nomes cabem em uma linha.
-                                          height: w > 240 ? 112 : 132,
-                                          child: _TopicCard(
-                                            topic: t,
-                                            selected: t.name == selected,
-                                            onTap: () => _selectTopic(t.name),
-                                          ),
-                                        ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.xl,
-                          Space.s,
-                          Space.xl,
-                          Space.xl,
-                        ),
-                        child: PrimaryButton(
-                          label: 'Começar a conversar',
-                          icon: Icons.mic_rounded,
-                          onPressed: _startSession,
-                        ),
-                      ),
-                    ],
-                  );
-                },
+    return ValueListenableBuilder<AppSettings>(
+      valueListenable: appSettings,
+      builder: (context, s, _) {
+        final selected = s.topic ?? freeTopicName;
+        return AppScreen(
+          caption: greetingFor(DateTime.now()),
+          title: 'Vamos conversar?',
+          actions: [
+            IconButton(
+              icon: const Icon(
+                Icons.settings_rounded,
+                color: AppColors.textMuted,
               ),
+              tooltip: 'Configurações',
+              onPressed: _openSettings,
             ),
+          ],
+          bottom: PrimaryButton(
+            label: 'Começar a conversar',
+            icon: Icons.mic_rounded,
+            onPressed: _startSession,
           ),
-        ),
-      ),
+          children: [
+            _PracticeCard(
+              title: '${s.targetLanguage} · ${s.cefrLevel.label}',
+              subtitle:
+                  'Fala ${SettingsScreen.speechRateLabel(s.speechRate).toLowerCase()}'
+                  ' · ${SettingsScreen.paceLabel(s.mode, s.intervalSeconds).toLowerCase()}',
+              onTap: _openSettings,
+            ),
+            const SizedBox(height: Space.xl),
+            const SectionLabel('Sobre o que conversar?'),
+            LayoutBuilder(
+              builder: (context, c) {
+                const gap = Space.m;
+                final w = (c.maxWidth - gap) / 2;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final t in homeTopics)
+                      SizedBox(
+                        width: w,
+                        // Mesma altura nos dois lados; mais baixa quando os
+                        // nomes cabem em uma linha.
+                        height: w > 240 ? 112 : 132,
+                        child: _TopicCard(
+                          topic: t,
+                          selected: t.name == selected,
+                          onTap: () => _selectTopic(t.name),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 }

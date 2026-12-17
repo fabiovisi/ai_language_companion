@@ -5,6 +5,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'voice_level.dart';
+
 import 'stt_service.dart';
 
 /// Decide quando a fala terminou, a partir do áudio PCM 16 bits, mono,
@@ -58,6 +60,7 @@ class SpeechEndDetector {
   int _speechSamples = 0; // total de som que contou como fala
   double _noiseFloor = _initialNoiseFloor;
   double _peakLevel = 0;
+  double _chunkLevel = 0; // volume mais alto do último trecho (0 a 1)
 
   /// Se houve fala suficiente (ao menos 0,3 s de som acima do ruído).
   bool get heardSpeech =>
@@ -74,9 +77,14 @@ class SpeechEndDetector {
   Duration get elapsed =>
       Duration(microseconds: _samples * 1000000 ~/ sampleRate);
 
+  /// Volume (0 a 1) do último trecho processado, para o círculo da IA pulsar
+  /// com a voz do aluno.
+  double get lastLevel => _chunkLevel;
+
   /// Processa mais um trecho do áudio. Devolve true quando a escuta deve
   /// terminar.
   bool add(Uint8List chunk) {
+    _chunkLevel = 0;
     final data = ByteData.sublistView(chunk);
     for (var i = 0; i + 1 < chunk.length; i += 2) {
       _pending.add(data.getInt16(i, Endian.little));
@@ -94,6 +102,7 @@ class SpeechEndDetector {
       sum += s * s;
     }
     final level = sqrt(sum / _pending.length);
+    _chunkLevel = max(_chunkLevel, micLevel(level, _noiseFloor));
     _samples += _pending.length;
 
     final threshold = max(_minSpeechLevel, _noiseFloor * _speechOverNoise);

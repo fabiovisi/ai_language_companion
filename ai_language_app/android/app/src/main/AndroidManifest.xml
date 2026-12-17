@@ -4,7 +4,7 @@
     <!-- Internet: o reconhecimento de fala do Android pode usar a rede -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="ai_language_app"
+        android:label="Prosa"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

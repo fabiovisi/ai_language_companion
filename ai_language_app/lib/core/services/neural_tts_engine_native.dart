@@ -8,11 +8,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import 'neural_voices.dart';
+import 'voice_level.dart';
 
 /// Áudio gerado: WAV pronto para tocar, duração e tempo que levou para gerar.
 /// [path]: arquivo WAV temporário (o Android não toca o áudio direto da
 /// memória: "Failed to set source").
-typedef GeneratedSpeech = ({String path, Duration length, Duration took});
+typedef GeneratedSpeech = ({
+  String path,
+  Duration length,
+  Duration took,
+  List<double> envelope, // volume a cada envelopeHop, para o círculo pulsar
+});
 
 /// Gera a fala com as vozes neurais (sherpa-onnx), numa thread separada
 /// (isolate) para a tela não travar enquanto a voz é gerada. Os modelos
@@ -73,6 +79,7 @@ class NeuralTtsEngine {
       length: Duration(
           microseconds: samples.length * 1000000 ~/ (sampleRate == 0 ? 1 : sampleRate)),
       took: watch.elapsed,
+      envelope: speechEnvelope(samples, sampleRate),
     );
   }
 

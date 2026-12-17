@@ -3,6 +3,7 @@
 // é mostrado por cores (ver stateColor), não por ícones.
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 
@@ -461,6 +462,8 @@ class AiOrb extends StatefulWidget {
   final Color color;
   final double energy; // 0 a 1 (ver orbMotion)
   final double pulse; // 0 a 1
+  // Volume da voz neste instante (0 a 1): o círculo pulsa com ele.
+  final ValueListenable<double>? level;
   final double? progress;
   final double size;
   final VoidCallback? onTap;
@@ -470,6 +473,7 @@ class AiOrb extends StatefulWidget {
     required this.color,
     this.energy = 0.5,
     this.pulse = 0,
+    this.level,
     this.progress,
     this.size = 68,
     this.onTap,
@@ -487,6 +491,10 @@ class _AiOrbState extends State<AiOrb> with SingleTickerProviderStateMixin {
   late Color _color = widget.color;
   late double _energy = widget.energy;
   late double _pulse = widget.pulse;
+  double _level = 0; // volume suavizado da voz
+
+  // Agitação de agora: a do estado, mais o que a voz acrescenta.
+  double get _vigor => (_energy + _level * 0.7).clamp(0.0, 1.3);
 
   @override
   void initState() {
@@ -502,7 +510,10 @@ class _AiOrbState extends State<AiOrb> with SingleTickerProviderStateMixin {
     _color = Color.lerp(_color, widget.color, ease)!;
     _energy += (widget.energy - _energy) * ease;
     _pulse += (widget.pulse - _pulse) * ease;
-    _time += dt * (0.35 + 0.9 * _energy);
+    final target = widget.level?.value ?? 0.0;
+    // Sobe rápido com a voz e desce devagar, como um medidor.
+    _level += (target - _level) * (target > _level ? 0.5 : 0.15);
+    _time += dt * (0.35 + 0.9 * _vigor);
     _frame.value++;
   }
 
@@ -574,14 +585,16 @@ class _OrbPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
     final t = s._time;
-    final energy = s._energy;
+    final energy = s._vigor;
     final color = s._color;
     final base = s.widget.size / 2;
-    // Respiração lenta e, ao processar, uma batida mais rápida.
+    // Respiração lenta, uma batida mais rápida ao processar e, com a voz,
+    // um inchaço que acompanha o volume.
     final breath =
         1 +
         0.04 * math.sin(t * 1.3) +
-        0.07 * s._pulse * math.max(0, math.sin(t * 6.0));
+        0.07 * s._pulse * math.max(0, math.sin(t * 6.0)) +
+        0.14 * s._level;
     final r = base * breath;
 
     // Brilho em volta, que se dissolve no fundo.
@@ -680,12 +693,15 @@ class ScreenGlow extends StatefulWidget {
   final Color color;
   final double energy; // 0 a 1 (ver orbMotion)
   final double pulse; // 0 a 1
+  // Volume da voz neste instante (0 a 1): a luz da borda acompanha.
+  final ValueListenable<double>? level;
 
   const ScreenGlow({
     super.key,
     required this.color,
     this.energy = 0.5,
     this.pulse = 0,
+    this.level,
   });
 
   @override
@@ -701,6 +717,9 @@ class _ScreenGlowState extends State<ScreenGlow>
   late Color _color = widget.color;
   late double _energy = widget.energy;
   late double _pulse = widget.pulse;
+  double _level = 0; // volume suavizado da voz
+
+  double get _vigor => (_energy + _level * 0.7).clamp(0.0, 1.3);
 
   @override
   void initState() {
@@ -712,7 +731,9 @@ class _ScreenGlowState extends State<ScreenGlow>
       _color = Color.lerp(_color, widget.color, ease)!;
       _energy += (widget.energy - _energy) * ease;
       _pulse += (widget.pulse - _pulse) * ease;
-      _time += dt * (0.4 + 0.8 * _energy);
+      final target = widget.level?.value ?? 0.0;
+      _level += (target - _level) * (target > _level ? 0.5 : 0.15);
+      _time += dt * (0.4 + 0.8 * _vigor);
       _frame.value++;
     })..start();
   }
@@ -744,11 +765,12 @@ class _GlowPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final t = s._time;
-    final energy = s._energy;
+    final energy = s._vigor;
     final color = s._color;
-    // Intensidade: respira devagar; ao processar, bate mais rápido.
+    // Intensidade: respira devagar; ao processar, bate mais rápido; com a
+    // voz, acompanha o volume.
     final strength =
-        (0.45 + 0.55 * energy) *
+        (0.45 + 0.55 * energy + 0.25 * s._level) *
         (0.85 +
             0.15 * math.sin(t * 1.4) +
             0.25 * s._pulse * math.max(0, math.sin(t * 6.0)));
@@ -1112,6 +1134,7 @@ class ChatLayout extends StatelessWidget {
   final ({double energy, double pulse}) motion; // agitação do círculo
   final double? progress; // anel do intervalo
   final VoidCallback? onOrbTap;
+  final ValueListenable<double>? level; // volume da voz, para pulsar
   final String? note; // aviso curto acima da barra
   final Widget? placeholder; // no lugar da conversa (ex.: sem microfone)
   final Widget? debugPanel;
@@ -1131,6 +1154,7 @@ class ChatLayout extends StatelessWidget {
     this.motion = (energy: 0.5, pulse: 0.0),
     this.progress,
     this.onOrbTap,
+    this.level,
     this.note,
     this.placeholder,
     this.debugPanel,
@@ -1219,6 +1243,7 @@ class ChatLayout extends StatelessWidget {
                           color: color,
                           energy: motion.energy,
                           pulse: motion.pulse,
+                          level: level,
                           progress: progress,
                           onTap: onOrbTap,
                         ),
@@ -1241,6 +1266,7 @@ class ChatLayout extends StatelessWidget {
             color: color,
             energy: motion.energy,
             pulse: motion.pulse,
+            level: level,
           ),
         ),
       ],

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
 
 import 'stt_service.dart';
+import 'voice_level.dart';
 import 'whisper_audio.dart';
 
 /// Reconhecimento de fala com o Whisper do Groq (nível gratuito, uso pessoal).
@@ -111,7 +112,9 @@ class WhisperSttService implements SttService {
     final sub = stream.listen(
       (chunk) {
         audio.add(chunk);
-        if (detector.add(chunk) && !stop.isCompleted) stop.complete();
+        final done = detector.add(chunk);
+        voiceLevel.value = detector.lastLevel; // o círculo pulsa com a voz
+        if (done && !stop.isCompleted) stop.complete();
       },
       onError: (_) {
         lastError = 'erro na gravação';
@@ -128,6 +131,7 @@ class WhisperSttService implements SttService {
       onTimeout: () {},
     );
     await sub.cancel();
+    voiceLevel.value = 0;
     try {
       await _recorder.stop();
     } catch (_) {}
