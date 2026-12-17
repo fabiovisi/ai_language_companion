@@ -669,8 +669,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (_pauseListening) return;
     _pauseListening = true;
     try {
-      _addMessage(const ChatMessage(ChatKind.system,
-          'Aula pausada. Diga "continuar" para voltar, ou "encerrar".'));
+      _addMessage(const ChatMessage(ChatKind.system, 'Aula pausada'));
       await _tts.speak(pausedPrompt,
           rate: _rate, localeId: nativeLanguage.localeId);
       while (mounted && _sessionManager.state == SessionState.paused) {
@@ -917,6 +916,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   String? _statusNote(SessionState state) => switch (state) {
         SessionState.interval =>
           'Diga "continuar" ou toque no círculo para seguir agora.',
+        SessionState.paused =>
+          'Pausada · diga "continuar" para voltar',
         SessionState.noConnectivity => 'Sem conexão. Verifique sua rede.',
         SessionState.reconnecting => 'Reconectando...',
         SessionState.processingTimeout ||

@@ -25,6 +25,38 @@ void main() {
         const Duration(minutes: 4));
   });
 
+  test('correções quase iguais viram uma só (a mais recente)', () {
+    final tracker = LessonTracker()
+      ..start(t0)
+      ..addCorrection('I went to the park.')
+      ..addCorrection('Yesterday I went to the park.') // com um acréscimo
+      ..addCorrection('Yesterday, I went to the park!') // pontuação
+      ..addCorrection('She has two brothers.')
+      ..addCorrection('She has two brothers!') // pontuação
+      ..addCorrection('I like surfing in the morning.');
+    expect(tracker.summary(t0).corrections, [
+      'I like surfing in the morning.',
+      'She has two brothers.',
+      'Yesterday I went to the park.',
+    ]);
+  });
+
+  test('frases diferentes não se fundem', () {
+    final tracker = LessonTracker()
+      ..start(t0)
+      ..addCorrection('I went to the park.')
+      ..addCorrection('I went to the beach.')
+      ..addCorrection('She has two brothers.');
+    expect(tracker.summary(t0).corrections.length, 3);
+  });
+
+  test('palavras parecidas contam uma vez', () {
+    final tracker = LessonTracker()
+      ..start(t0)
+      ..addWords(['surf', 'Surfing', 'commute', 'commutes', 'beach']);
+    expect(tracker.summary(t0).words, ['beach', 'commute', 'surf']);
+  });
+
   test('correções e palavras sem repetição, mais recentes primeiro', () {
     final tracker = LessonTracker()
       ..start(t0)

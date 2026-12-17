@@ -8,6 +8,18 @@ import 'package:ai_language_app/domain/models/session_config.dart';
 import 'package:ai_language_app/domain/models/student_profile.dart';
 
 void main() {
+  test('histórico guarda a resposta da IA sem campos vazios', () {
+    const raw =
+        '{"feedback": "Nice!", "question": "Where?", "help": "", "slower": false, "command": "", "hasError": false, "reaction": "", "instruction": "", "errorType": "", "correctForm": ""}';
+    expect(compactJson(raw), '{"feedback":"Nice!","question":"Where?"}');
+    // Com erro, os campos preenchidos continuam.
+    expect(
+        compactJson('{"hasError": true, "reaction": "Oh!", "slower": false}'),
+        '{"hasError":true,"reaction":"Oh!"}');
+    // Texto fora do formato volta como veio.
+    expect(compactJson('não é json'), 'não é json');
+  });
+
   test('estilo da resposta: varia e nunca repete o anterior', () {
     final styler = TurnStyler(random: Random(7));
     final styles = [for (var i = 0; i < 200; i++) styler.next()];

@@ -19,7 +19,9 @@ class SpeechEndDetector {
   SpeechEndDetector({
     this.sampleRate = 16000,
     this.initialSilence = const Duration(seconds: 5),
-    this.endSilence = const Duration(seconds: 3),
+    // 2,5 s: dá tempo de pensar numa palavra sem cortar a fala. Era 3 s; menos
+    // que 2 s costuma cortar quem está aprendendo no meio da frase.
+    this.endSilence = const Duration(milliseconds: 2500),
     this.maxDuration = const Duration(seconds: 30),
   }) : _frameSamples = sampleRate ~/ 50; // 20 ms
 

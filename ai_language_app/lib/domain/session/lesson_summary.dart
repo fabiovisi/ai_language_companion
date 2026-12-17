@@ -85,10 +85,16 @@ class LessonTracker {
 
   void addAnswer() => _answers++;
 
+  /// Forma correta de uma frase corrigida. Se for a mesma de uma já guardada
+  /// (mesmo com outra pontuação, maiúsculas ou um acréscimo, como
+  /// "Yesterday I went to the park" e "I went to the park"), fica só a mais
+  /// recente, que passa a ser a última da lista.
   void addCorrection(String correctForm) {
     final c = correctForm.trim();
     if (c.isEmpty) return;
-    if (_corrections.any((x) => x.toLowerCase() == c.toLowerCase())) return;
+    // Exatamente a mesma frase: mantém a que já estava.
+    if (_corrections.any((x) => _norm(x) == _norm(c))) return;
+    _corrections.removeWhere((x) => _sameSentence(x, c));
     _corrections.add(c);
   }
 
@@ -96,9 +102,47 @@ class LessonTracker {
   void addWords(Iterable<String> words) {
     for (final w in words.map((w) => w.trim())) {
       if (w.isEmpty || w.split(RegExp(r'\s+')).length > 4) continue;
-      if (_words.any((x) => x.toLowerCase() == w.toLowerCase())) continue;
+      if (_words.any((x) => _sameWord(x, w))) continue;
       _words.add(w);
     }
+  }
+
+  // Letras e números em minúsculas, sem pontuação nem acentos.
+  static String _norm(String s) {
+    const from = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+    const to = 'aaaaaeeeeiiiiooooouuuucn';
+    final b = StringBuffer();
+    for (final ch in s.toLowerCase().split('')) {
+      final i = from.indexOf(ch);
+      b.write(i >= 0 ? to[i] : ch);
+    }
+    return b
+        .toString()
+        .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static bool _sameSentence(String a, String b) {
+    final x = _norm(a), y = _norm(b);
+    if (x == y) return true;
+    // Uma contida na outra: só um acréscimo ("yesterday", "please"...).
+    final (short, long) = x.length <= y.length ? (x, y) : (y, x);
+    if (short.split(' ').length >= 3 && ' $long '.contains(' $short ')) {
+      return true;
+    }
+    // Quase as mesmas palavras (ex.: uma troca ou um artigo a mais).
+    final sx = x.split(' ').toSet(), sy = y.split(' ').toSet();
+    final common = sx.intersection(sy).length;
+    return common / sx.union(sy).length >= 0.7;
+  }
+
+  static bool _sameWord(String a, String b) {
+    final x = _norm(a), y = _norm(b);
+    if (x == y) return true;
+    // "surf" e "surfing", "commute" e "commutes".
+    final (short, long) = x.length <= y.length ? (x, y) : (y, x);
+    return short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3;
   }
 
   LessonSummary summary(DateTime now) {

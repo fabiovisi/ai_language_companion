@@ -51,7 +51,7 @@ void main() {
       expect(d.heardSpeech, isFalse);
     });
 
-    test('fala e silêncio: encerra 3 s depois do fim da fala', () {
+    test('fala e silêncio: encerra 2,5 s depois do fim da fala', () {
       final d = SpeechEndDetector();
       final r = Random(2);
       final audio = (BytesBuilder()
@@ -62,7 +62,7 @@ void main() {
       final stoppedAt = _feed(d, audio);
 
       expect(d.heardSpeech, isTrue);
-      expect(stoppedAt!.inMilliseconds, closeTo(6000, 150)); // 1 + 2 + 3 s
+      expect(stoppedAt!.inMilliseconds, closeTo(5500, 150)); // 1 + 2 + 2,5 s
     });
 
     test('fala logo no início é detectada', () {
@@ -73,7 +73,7 @@ void main() {
       final stoppedAt = _feed(d, audio);
 
       expect(d.heardSpeech, isTrue);
-      expect(stoppedAt!.inMilliseconds, closeTo(5000, 150)); // 2 + 3 s
+      expect(stoppedAt!.inMilliseconds, closeTo(4500, 150)); // 2 + 2,5 s
     });
 
     test('pausa de 2 s no meio da fala não encerra', () {
@@ -87,7 +87,7 @@ void main() {
           .takeBytes();
       final stoppedAt = _feed(d, audio);
 
-      expect(stoppedAt!.inMilliseconds, closeTo(7000, 150)); // 1+2+1+3 s
+      expect(stoppedAt!.inMilliseconds, closeTo(6500, 150)); // 1+2+1+2,5 s
     });
 
     test('estalo curto não conta como fala', () {
@@ -130,7 +130,7 @@ void main() {
       final stoppedAt = _feed(d, audio);
 
       expect(d.heardSpeech, isTrue);
-      expect(stoppedAt!.inMilliseconds, closeTo(9800, 200)); // 4,8 + 2 + 3 s
+      expect(stoppedAt!.inMilliseconds, closeTo(9300, 200)); // 4,8 + 2 + 2,5 s
     });
 
     test('ruído constante não prende a escuta até o limite', () {

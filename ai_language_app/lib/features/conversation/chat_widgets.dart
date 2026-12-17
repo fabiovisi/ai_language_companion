@@ -48,8 +48,7 @@ Color stateColor(SessionState state, {bool correcting = false}) {
     SessionState.paused || SessionState.ended => ChatColors.paused,
     SessionState.noPermission ||
     SessionState.noConnectivity ||
-    SessionState.reconnecting =>
-      ChatColors.error,
+    SessionState.reconnecting => ChatColors.error,
     _ => ChatColors.speaking,
   };
 }
@@ -72,8 +71,13 @@ class ChatMessage {
   final String? hint; // correção: o que fazer agora
   final LessonSummary? summary;
 
-  const ChatMessage(this.kind, this.text,
-      {this.sentence, this.hint, this.summary});
+  const ChatMessage(
+    this.kind,
+    this.text, {
+    this.sentence,
+    this.hint,
+    this.summary,
+  });
 
   bool get fromUser => kind == ChatKind.user || kind == ChatKind.command;
 
@@ -99,10 +103,15 @@ class ChatBubble extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Center(
-          child: Text(m.text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 13, color: ChatColors.muted, letterSpacing: 0.2)),
+          child: Text(
+            m.text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              color: ChatColors.muted,
+              letterSpacing: 0.2,
+            ),
+          ),
         ),
       );
     }
@@ -124,18 +133,27 @@ class ChatBubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (label != null) ...[
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration:
-                    BoxDecoration(color: accent, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 6),
-              Text(label,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
                   style: AppText.label.copyWith(
-                      color: accent, fontWeight: FontWeight.w700)),
-            ]),
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 6),
           ],
           _content(m),
@@ -147,10 +165,13 @@ class ChatBubble extends StatelessWidget {
   Widget _content(ChatMessage m) {
     switch (m.kind) {
       case ChatKind.command:
-        return Text(m.text,
-            style: _bodyStyle.copyWith(
-                fontStyle: FontStyle.italic,
-                color: ChatColors.text.withValues(alpha: 0.85)));
+        return Text(
+          m.text,
+          style: _bodyStyle.copyWith(
+            fontStyle: FontStyle.italic,
+            color: ChatColors.text.withValues(alpha: 0.85),
+          ),
+        );
       case ChatKind.help:
         return _HelpContent(message: m);
       case ChatKind.correction:
@@ -161,8 +182,10 @@ class ChatBubble extends StatelessWidget {
             TargetText(m.text, style: _bodyStyle),
             if (m.hint != null) ...[
               const SizedBox(height: 8),
-              Text(m.hint!,
-                  style: const TextStyle(fontSize: 13, color: ChatColors.muted)),
+              Text(
+                m.hint!,
+                style: const TextStyle(fontSize: 13, color: ChatColors.muted),
+              ),
             ],
           ],
         );
@@ -180,8 +203,12 @@ class _BubbleFrame extends StatelessWidget {
   final Color? accent;
   final bool spaced; // primeira fala de uma sequência: mais espaço acima
   final Widget child;
-  const _BubbleFrame(
-      {required this.user, required this.child, this.accent, this.spaced = true});
+  const _BubbleFrame({
+    required this.user,
+    required this.child,
+    this.accent,
+    this.spaced = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -201,21 +228,23 @@ class _BubbleFrame extends StatelessWidget {
             margin: EdgeInsets.only(top: spaced ? 12 : 3, bottom: 0),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              gradient: user
-                  ? AppColors.brandGradient
-                  : null,
+              gradient: user ? AppColors.brandGradient : null,
               color: user
                   ? null
                   : accent == null
-                      ? ChatColors.aiBubble
-                      : Color.alphaBlend(
-                          accent.withValues(alpha: 0.10), ChatColors.aiBubble),
+                  ? ChatColors.aiBubble
+                  : Color.alphaBlend(
+                      accent.withValues(alpha: 0.10),
+                      ChatColors.aiBubble,
+                    ),
               borderRadius: radius,
               border: user
                   ? null
                   : Border.all(
-                      color: accent?.withValues(alpha: 0.45) ??
-                          ChatColors.aiBorder),
+                      color:
+                          accent?.withValues(alpha: 0.45) ??
+                          ChatColors.aiBorder,
+                    ),
             ),
             child: child,
           ),
@@ -238,8 +267,9 @@ class TypingBubble extends StatefulWidget {
 class _TypingBubbleState extends State<TypingBubble>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1200))
-    ..repeat();
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..repeat();
 
   @override
   void dispose() {
@@ -264,13 +294,17 @@ class _TypingBubbleState extends State<TypingBubble>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: widget.color.withValues(
-                      alpha: 0.35 +
-                          0.65 *
-                              (0.5 +
-                                  0.5 *
-                                      math.sin((_controller.value - i * 0.18) *
+                    alpha:
+                        0.35 +
+                        0.65 *
+                            (0.5 +
+                                0.5 *
+                                    math.sin(
+                                      (_controller.value - i * 0.18) *
                                           2 *
-                                          math.pi))),
+                                          math.pi,
+                                    )),
+                  ),
                 ),
               ),
           ],
@@ -294,11 +328,15 @@ class TargetText extends StatelessWidget {
       if (match.start > last) {
         segments.add(TextSpan(text: text.substring(last, match.start)));
       }
-      segments.add(TextSpan(
-        text: match.group(1),
-        style: const TextStyle(
-            color: ChatColors.target, fontWeight: FontWeight.w600),
-      ));
+      segments.add(
+        TextSpan(
+          text: match.group(1),
+          style: const TextStyle(
+            color: ChatColors.target,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
       last = match.end;
     }
     if (last < text.length) segments.add(TextSpan(text: text.substring(last)));
@@ -322,27 +360,33 @@ class _HelpContent extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 2, 0, 2),
             decoration: BoxDecoration(
               border: Border(
-                  left: BorderSide(
-                      color: ChatColors.help.withValues(alpha: 0.7),
-                      width: 3)),
+                left: BorderSide(
+                  color: ChatColors.help.withValues(alpha: 0.7),
+                  width: 3,
+                ),
+              ),
             ),
             child: Text.rich(
               TextSpan(
                 style: const TextStyle(
-                    fontSize: 14.5,
-                    fontStyle: FontStyle.italic,
-                    color: ChatColors.muted,
-                    height: 1.35),
+                  fontSize: 14.5,
+                  fontStyle: FontStyle.italic,
+                  color: ChatColors.muted,
+                  height: 1.35,
+                ),
                 children: [
                   for (final part in highlightWords(
-                      displayText(sentence), targetWords(message.text)))
+                    displayText(sentence),
+                    targetWords(message.text),
+                  ))
                     TextSpan(
                       text: part.text,
                       style: part.highlight
                           ? const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontStyle: FontStyle.normal,
-                              color: ChatColors.target)
+                              color: ChatColors.target,
+                            )
                           : null,
                     ),
                 ],
@@ -370,15 +414,18 @@ class _SummaryContent extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-            '${summary.durationLabel} de prática · ${summary.answers} '
-            '${summary.answers == 1 ? 'fala' : 'falas'}',
-            style: const TextStyle(fontSize: 15, color: ChatColors.text)),
+          '${summary.durationLabel} de prática · ${summary.answers} '
+          '${summary.answers == 1 ? 'fala' : 'falas'}',
+          style: const TextStyle(fontSize: 15, color: ChatColors.text),
+        ),
         const SizedBox(height: 12),
         const Text('Para revisar', style: label),
         const SizedBox(height: 4),
         if (summary.corrections.isEmpty)
-          const Text('Nenhuma correção hoje.',
-              style: TextStyle(fontSize: 15, color: ChatColors.muted))
+          const Text(
+            'Nenhuma correção hoje.',
+            style: TextStyle(fontSize: 15, color: ChatColors.muted),
+          )
         else
           for (final c in summary.corrections) Text('• $c', style: body),
         if (summary.words.isNotEmpty) ...[
@@ -399,8 +446,7 @@ class _SummaryContent extends StatelessWidget {
       SessionState.aiSpeaking => (energy: 1.0, pulse: 0.0),
       SessionState.correcting => (energy: 0.85, pulse: 0.0),
       SessionState.processing ||
-      SessionState.preparing =>
-        (energy: 0.55, pulse: 1.0),
+      SessionState.preparing => (energy: 0.55, pulse: 1.0),
       SessionState.listening => (energy: 0.6, pulse: 0.0),
       SessionState.interval => (energy: 0.3, pulse: 0.0),
       SessionState.paused || SessionState.ended => (energy: 0.12, pulse: 0.0),
@@ -532,7 +578,8 @@ class _OrbPainter extends CustomPainter {
     final color = s._color;
     final base = s.widget.size / 2;
     // Respiração lenta e, ao processar, uma batida mais rápida.
-    final breath = 1 +
+    final breath =
+        1 +
         0.04 * math.sin(t * 1.3) +
         0.07 * s._pulse * math.max(0, math.sin(t * 6.0));
     final r = base * breath;
@@ -542,10 +589,12 @@ class _OrbPainter extends CustomPainter {
       c,
       r * 1.85,
       Paint()
-        ..shader = RadialGradient(colors: [
-          color.withValues(alpha: 0.30 + 0.15 * energy),
-          color.withValues(alpha: 0.0),
-        ]).createShader(Rect.fromCircle(center: c, radius: r * 1.85)),
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: 0.30 + 0.15 * energy),
+            color.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: r * 1.85)),
     );
 
     // Camadas que mudam de forma e se somam na luz (como no Siri).
@@ -553,14 +602,17 @@ class _OrbPainter extends CustomPainter {
     for (final l in _layers) {
       // Cada camada vaga um pouco em volta do centro: o contorno muda.
       final drift = r * (0.05 + 0.07 * energy);
-      final center = c +
+      final center =
+          c +
           Offset(math.cos(t * 0.53 + l.phase), math.sin(t * 0.61 + l.phase)) *
               drift;
       final path = _blob(center, r * l.scale, t, l.phase, l.spin, energy);
       final layerColor = _shift(color, l.hue);
       layerPaint.shader = RadialGradient(
-        center: Alignment(0.25 * math.cos(t * 0.7 + l.phase),
-            0.25 * math.sin(t * 0.9 + l.phase)),
+        center: Alignment(
+          0.25 * math.cos(t * 0.7 + l.phase),
+          0.25 * math.sin(t * 0.9 + l.phase),
+        ),
         colors: [
           _shift(layerColor, 0, light: 0.12).withValues(alpha: 0.6),
           layerColor.withValues(alpha: 0.38),
@@ -578,22 +630,31 @@ class _OrbPainter extends CustomPainter {
       core,
       Paint()
         ..blendMode = BlendMode.plus
-        ..shader = RadialGradient(colors: [
-          Colors.white.withValues(alpha: 0.22 + 0.2 * energy),
-          _shift(color, 0, light: 0.3).withValues(alpha: 0.0),
-        ]).createShader(Rect.fromCircle(center: c, radius: core)),
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.22 + 0.2 * energy),
+            _shift(color, 0, light: 0.3).withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: core)),
     );
   }
 
   // Forma orgânica: um círculo cujo raio ondula com várias frequências.
-  Path _blob(Offset c, double r, double t, double phase, double spin,
-      double energy) {
+  Path _blob(
+    Offset c,
+    double r,
+    double t,
+    double phase,
+    double spin,
+    double energy,
+  ) {
     const points = 72;
     final amp = 0.03 + 0.11 * energy;
     final path = Path();
     for (var i = 0; i <= points; i++) {
       final a = i / points * 2 * math.pi;
-      final wobble = math.sin(2 * a + t * 1.1 + phase) * 0.5 +
+      final wobble =
+          math.sin(2 * a + t * 1.1 + phase) * 0.5 +
           math.sin(3 * a - t * 1.7 + phase * 1.3) * 0.33 +
           math.sin(5 * a + t * 2.3 + phase * 0.7) * 0.17;
       final radius = r * (1 + amp * wobble);
@@ -620,8 +681,12 @@ class ScreenGlow extends StatefulWidget {
   final double energy; // 0 a 1 (ver orbMotion)
   final double pulse; // 0 a 1
 
-  const ScreenGlow(
-      {super.key, required this.color, this.energy = 0.5, this.pulse = 0});
+  const ScreenGlow({
+    super.key,
+    required this.color,
+    this.energy = 0.5,
+    this.pulse = 0,
+  });
 
   @override
   State<ScreenGlow> createState() => _ScreenGlowState();
@@ -649,8 +714,7 @@ class _ScreenGlowState extends State<ScreenGlow>
       _pulse += (widget.pulse - _pulse) * ease;
       _time += dt * (0.4 + 0.8 * _energy);
       _frame.value++;
-    })
-      ..start();
+    })..start();
   }
 
   @override
@@ -662,10 +726,10 @@ class _ScreenGlowState extends State<ScreenGlow>
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-        child: RepaintBoundary(
-          child: CustomPaint(painter: _GlowPainter(this), size: Size.infinite),
-        ),
-      );
+    child: RepaintBoundary(
+      child: CustomPaint(painter: _GlowPainter(this), size: Size.infinite),
+    ),
+  );
 }
 
 class _GlowPainter extends CustomPainter {
@@ -683,14 +747,17 @@ class _GlowPainter extends CustomPainter {
     final energy = s._energy;
     final color = s._color;
     // Intensidade: respira devagar; ao processar, bate mais rápido.
-    final strength = (0.45 + 0.55 * energy) *
+    final strength =
+        (0.45 + 0.55 * energy) *
         (0.85 +
             0.15 * math.sin(t * 1.4) +
             0.25 * s._pulse * math.max(0, math.sin(t * 6.0)));
 
     final rect = Offset.zero & size;
     final rrect = RRect.fromRectAndRadius(
-        rect.deflate(1.5), const Radius.circular(28));
+      rect.deflate(1.5),
+      const Radius.circular(28),
+    );
     // Luz que corre pela borda: tons vizinhos da cor do estado, girando.
     final shader = SweepGradient(
       transform: GradientRotation(t * 0.6),
@@ -712,7 +779,9 @@ class _GlowPainter extends CustomPainter {
         ..strokeWidth = 18 + 16 * energy
         ..shader = shader
         ..colorFilter = ColorFilter.mode(
-            Colors.white.withValues(alpha: a(0.85)), BlendMode.modulate)
+          Colors.white.withValues(alpha: a(0.85)),
+          BlendMode.modulate,
+        )
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
     );
     // Linha fina e mais nítida na borda.
@@ -723,7 +792,9 @@ class _GlowPainter extends CustomPainter {
         ..strokeWidth = 2.5
         ..shader = shader
         ..colorFilter = ColorFilter.mode(
-            Colors.white.withValues(alpha: a(0.9)), BlendMode.modulate),
+          Colors.white.withValues(alpha: a(0.9)),
+          BlendMode.modulate,
+        ),
     );
   }
 
@@ -758,19 +829,162 @@ class CornerButton extends StatelessWidget {
           Material(
             color: Colors.white.withValues(alpha: enabled ? 0.07 : 0.03),
             shape: CircleBorder(
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.08))),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+            ),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onTap,
               child: SizedBox.square(
-                  dimension: 52, child: Icon(icon, color: c, size: 26)),
+                dimension: 52,
+                child: Icon(icon, color: c, size: 26),
+              ),
             ),
           ),
           const SizedBox(height: 6),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 12.5, color: c, fontWeight: FontWeight.w500)),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: c,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Entrada suave de um balão novo: surge do lado de quem fala, subindo um
+/// pouco. Balões que já estavam na tela (ou que voltam ao rolar) não animam.
+class _Entrance extends StatefulWidget {
+  final bool animate;
+  final bool fromRight;
+  final Widget child;
+  const _Entrance({
+    super.key,
+    required this.animate,
+    required this.fromRight,
+    required this.child,
+  });
+
+  @override
+  State<_Entrance> createState() => _EntranceState();
+}
+
+class _EntranceState extends State<_Entrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+  );
+  late final Animation<double> _curve = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      _controller.forward();
+    } else {
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _curve,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _curve.value;
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(
+              (1 - t) * (widget.fromRight ? 28 : -28),
+              (1 - t) * 10,
+            ),
+            child: Transform.scale(
+              scale: 0.96 + 0.04 * t,
+              alignment: widget.fromRight
+                  ? Alignment.bottomRight
+                  : Alignment.bottomLeft,
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Aviso curto acima da barra (pausa, intervalo, erros): uma pílula na cor do
+/// estado, que aparece e some suavemente.
+class StatusPill extends StatelessWidget {
+  final String? text;
+  final Color color;
+  const StatusPill({super.key, required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = this.text;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+      alignment: Alignment.bottomCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: text == null
+            ? const SizedBox(key: ValueKey('none'), width: double.infinity)
+            : Padding(
+                key: ValueKey(text),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(Radii.pill),
+                      border: Border.all(color: color.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            text,
+                            style: AppText.caption.copyWith(
+                              color: ChatColors.text,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -780,11 +994,14 @@ class CornerButton extends StatelessWidget {
 /// invertida (o fim é a posição 0, sempre exata) e volta ao fim a cada
 /// mudança — balão novo ou os três pontos aparecendo e sumindo.
 class _ChatList extends StatefulWidget {
-  final List<Widget> items; // em ordem: o mais antigo primeiro
+  final List<ChatMessage> messages; // em ordem: o mais antigo primeiro
   final ChatActivity activity;
   final ScrollController? controller;
-  const _ChatList(
-      {required this.items, required this.activity, this.controller});
+  const _ChatList({
+    required this.messages,
+    required this.activity,
+    this.controller,
+  });
 
   @override
   State<_ChatList> createState() => _ChatListState();
@@ -795,29 +1012,35 @@ class _ChatListState extends State<_ChatList> {
   ScrollController get _controller => widget.controller ?? _own;
   int _lastCount = 0;
   ChatActivity _lastActivity = ChatActivity.none;
-
-  @override
-  void didUpdateWidget(_ChatList old) {
-    super.didUpdateWidget(old);
-    if (widget.items.length != _lastCount ||
-        widget.activity != _lastActivity) {
-      _lastCount = widget.items.length;
-      _lastActivity = widget.activity;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final c = _controller;
-        if (!mounted || !c.hasClients || c.offset == 0) return;
-        c.animateTo(0,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut);
-      });
-    }
-  }
+  // Balões que já apareceram: só os novos entram com animação.
+  late final Set<int> _seen = {
+    for (var i = 0; i < widget.messages.length; i++) i,
+  };
 
   @override
   void initState() {
     super.initState();
-    _lastCount = widget.items.length;
+    _lastCount = widget.messages.length;
     _lastActivity = widget.activity;
+  }
+
+  @override
+  void didUpdateWidget(_ChatList old) {
+    super.didUpdateWidget(old);
+    if (widget.messages.length != _lastCount ||
+        widget.activity != _lastActivity) {
+      _lastCount = widget.messages.length;
+      _lastActivity = widget.activity;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _controller;
+        if (!mounted || !c.hasClients || c.offset == 0) return;
+        c.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      });
+    }
   }
 
   @override
@@ -828,13 +1051,52 @@ class _ChatListState extends State<_ChatList> {
 
   @override
   Widget build(BuildContext context) {
-    final items = widget.items;
+    final messages = widget.messages;
+    final typingUser = widget.activity == ChatActivity.userSpeaking;
+    final hasTyping = widget.activity != ChatActivity.none;
+    final count = messages.length + (hasTyping ? 1 : 0);
+
     return ListView.builder(
       controller: _controller,
       reverse: true,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      itemCount: items.length,
-      itemBuilder: (context, i) => items[items.length - 1 - i],
+      itemCount: count,
+      // Mantém cada balão com o seu estado quando a lista cresce.
+      findChildIndexCallback: (key) {
+        if (key is ValueKey<int>) return count - 1 - key.value;
+        return null;
+      },
+      itemBuilder: (context, r) {
+        final i = count - 1 - r; // posição na ordem da conversa
+        if (i == messages.length) {
+          // Três pontos: a IA pensando ou o aluno falando.
+          return _Entrance(
+            key: ValueKey(typingUser ? 'typing-user' : 'typing-ai'),
+            animate: true,
+            fromRight: typingUser,
+            child: typingUser
+                ? const TypingBubble(user: true, color: ChatColors.listening)
+                : const TypingBubble(user: false, color: ChatColors.processing),
+          );
+        }
+        final m = messages[i];
+        final fresh = !_seen.contains(i);
+        if (fresh) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _seen.add(i));
+        }
+        return _Entrance(
+          key: ValueKey<int>(i),
+          animate: fresh,
+          fromRight: m.fromUser,
+          child: ChatBubble(
+            message: m,
+            spaced:
+                i == 0 ||
+                messages[i - 1].fromUser != m.fromUser ||
+                messages[i - 1].kind == ChatKind.system,
+          ),
+        );
+      },
     );
   }
 }
@@ -876,65 +1138,55 @@ class ChatLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final typing = switch (activity) {
-      ChatActivity.aiThinking =>
-        TypingBubble(user: false, color: ChatColors.processing),
-      ChatActivity.userSpeaking =>
-        TypingBubble(user: true, color: ChatColors.listening),
-      ChatActivity.none => null,
-    };
-    final items = [
-      for (var i = 0; i < messages.length; i++)
-        ChatBubble(
-          message: messages[i],
-          spaced: i == 0 ||
-              messages[i - 1].fromUser != messages[i].fromUser ||
-              messages[i - 1].kind == ChatKind.system,
-        ),
-      ?typing,
-    ];
-
     final layout = DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [ChatColors.backgroundTop, ChatColors.background],
-        ),
-      ),
+      decoration: const BoxDecoration(gradient: AppColors.screenGradient),
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          foregroundColor: ChatColors.text,
-          elevation: 0,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: ChatColors.text)),
-              if (subtitle != null)
-                Text(subtitle!,
-                    style:
-                        const TextStyle(fontSize: 13, color: ChatColors.muted)),
-            ],
-          ),
-        ),
         body: SafeArea(
-          top: false,
           child: Center(
             child: ConstrainedBox(
               // Tablet: a conversa não se espalha pela tela inteira.
               constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
                 children: [
+                  // Cabeçalho: voltar, idioma, nível e tema.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 16, 8),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: ChatColors.text,
+                          ),
+                          tooltip: 'Voltar',
+                          onPressed: () => Navigator.maybePop(context),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: AppText.title.copyWith(fontSize: 18),
+                              ),
+                              if (subtitle != null)
+                                Text(
+                                  subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.caption,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   ?debugPanel,
                   Expanded(
-                    child: placeholder ??
+                    child:
+                        placeholder ??
                         // Balões somem aos poucos nas bordas, sem corte seco.
                         ShaderMask(
                           blendMode: BlendMode.dstIn,
@@ -950,19 +1202,13 @@ class ChatLayout extends StatelessWidget {
                             stops: [0.0, 0.04, 0.93, 1.0],
                           ).createShader(rect),
                           child: _ChatList(
-                            items: items,
+                            messages: messages,
                             activity: activity,
                             controller: controller,
                           ),
                         ),
                   ),
-                  if (note != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
-                      child: Text(note!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: color)),
-                    ),
+                  StatusPill(text: note, color: color),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
                     child: Row(
@@ -992,7 +1238,10 @@ class ChatLayout extends StatelessWidget {
         layout,
         Positioned.fill(
           child: ScreenGlow(
-              color: color, energy: motion.energy, pulse: motion.pulse),
+            color: color,
+            energy: motion.energy,
+            pulse: motion.pulse,
+          ),
         ),
       ],
     );

@@ -65,8 +65,15 @@ class WhisperSttService implements SttService {
     // automática errava com o sotaque (traduzia a fala, ou dizia que era
     // islandês). Um pedido em português chega traduzido para o idioma da aula,
     // e a IA reconhece o pedido pelo sentido.
-    return _transcribe(wavFromPcm16(pcm, sampleRate: _sampleRate),
+    final watch = Stopwatch()..start();
+    final result = await _transcribe(wavFromPcm16(pcm, sampleRate: _sampleRate),
         language: localeId.split('_').first.toLowerCase());
+    // Só no debug: quanto o Whisper levou depois de a fala terminar.
+    final seconds = (watch.elapsedMilliseconds / 1000)
+        .toStringAsFixed(1)
+        .replaceAll('.', ',');
+    debugInfo = '${debugInfo ?? ''} · Whisper $seconds s';
+    return result;
   }
 
   @override

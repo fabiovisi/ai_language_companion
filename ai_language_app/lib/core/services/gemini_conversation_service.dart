@@ -100,7 +100,7 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
       return AiTurn(text: fallbackPhrase(profile.targetLanguage));
     }
 
-    _history.add(message, rawJson);
+    _history.add(message, compactJson(rawJson));
     _lessonLog.record(userUtterance, data);
     return turn;
   }

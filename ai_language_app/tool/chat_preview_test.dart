@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_language_app/app/brand.dart';
 import 'package:ai_language_app/domain/session/lesson_summary.dart';
+import 'package:ai_language_app/core/storage/settings_controller.dart';
+import 'package:ai_language_app/features/common/brand_mark.dart';
 import 'package:ai_language_app/features/home/home_screen.dart';
 import 'package:ai_language_app/features/settings/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -63,7 +65,7 @@ List<ChatMessage> _sample() {
     const ChatMessage(ChatKind.user, 'I learned in Florianópolis last year.'),
     const ChatMessage(ChatKind.command, 'Pausar a aula'),
     const ChatMessage(ChatKind.system,
-        'Aula pausada. Diga "continuar" para voltar, ou "encerrar".'),
+        'Aula pausada'),
     const ChatMessage(ChatKind.help,
         'A palavra {commute} é o trajeto de casa para o trabalho.',
         sentence: 'How is your commute today?'),
@@ -95,9 +97,13 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
         color: stateColor(state),
         activity: activity,
         progress: progress,
-        note: state == SessionState.interval
-            ? 'Diga "continuar" ou toque no círculo para seguir agora.'
-            : null,
+        note: switch (state) {
+          SessionState.interval =>
+            'Diga "continuar" ou toque no círculo para seguir agora.',
+          SessionState.paused =>
+            'Pausada · diga "continuar" para voltar',
+          _ => null,
+        },
         leftButton: CornerButton(
             icon: Icons.pause_rounded, label: 'Pausar', onTap: () {}),
         rightButton: CornerButton(
@@ -215,6 +221,70 @@ Future<void> _screen(
   });
 }
 
+// Símbolo do app em vários tamanhos, sobre o fundo escuro e sobre o claro.
+Future<void> _logo(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(700, 360) * 2;
+  tester.view.devicePixelRatio = 2;
+  final key = GlobalKey();
+  await tester.pumpWidget(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildAppTheme(),
+    home: RepaintBoundary(
+      key: key,
+      child: Material(
+        color: AppColors.background,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  const BrandLogo(size: 150),
+                  const BrandMark(size: 44),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: const [
+                      BrandLogo(size: 48),
+                      BrandLogo(size: 32),
+                      BrandLogo(size: 24),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            // Ícone do aplicativo: fundo escuro arredondado com o símbolo.
+            Expanded(
+              child: Center(
+                child: Container(
+                  width: 190,
+                  height: 190,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.screenGradient,
+                    borderRadius: BorderRadius.circular(44),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: const BrandLogo(size: 118, gap: Color(0xFF0E1420)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ));
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    File('build/preview/logo.png')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
 void main() {
   testWidgets('prévia da tela da aula', (tester) async {
     await tester.runAsync(_loadFonts);
@@ -222,12 +292,18 @@ void main() {
         state: SessionState.listening, activity: ChatActivity.userSpeaking, end: true);
     await _shot(tester, 'celular_falando', const Size(400, 860),
         state: SessionState.aiSpeaking, end: true);
+    await _shot(tester, 'celular_pausado', const Size(400, 860),
+        state: SessionState.paused, end: true);
     await _shot(tester, 'tablet_intervalo', const Size(800, 1200),
         state: SessionState.interval, progress: 0.6);
+    await _logo(tester);
     await _orbs(tester);
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
+    await tester.runAsync(() => appSettings.update((c) => c.copyWith(topic: () => 'Viagem')));
     await _screen(tester, 'home', const Size(400, 860), const HomeScreen());
+    await _screen(
+        tester, 'home_tablet', const Size(800, 1200), const HomeScreen());
     await _screen(
         tester, 'configuracoes', const Size(400, 860), const SettingsScreen());
     addTearDown(tester.view.reset);

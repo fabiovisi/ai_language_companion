@@ -101,7 +101,7 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
 
         lastModel = model;
         lastError = null;
-        _history.add(message, rawJson);
+        _history.add(message, compactJson(rawJson));
         _lessonLog.record(userUtterance, data);
         return turn;
       }

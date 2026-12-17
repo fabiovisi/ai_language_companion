@@ -2,6 +2,7 @@
 // instruções da aula, abertura, marcadores, histórico e conversão da resposta
 // em AiTurn. Cada serviço cuida só da chamada à sua API.
 
+import 'dart:convert';
 import 'dart:math';
 
 import '../../domain/models/correction.dart';
@@ -550,8 +551,9 @@ String? previousLessonText(String? note, DateTime? date,
 /// ([ConversationHistory]) guarda só as últimas trocas, para economizar o
 /// limite de tokens do Groq.
 class LessonLog {
-  // 20 trocas de até 120 caracteres: no máximo ~1.000 tokens por fala.
-  LessonLog({this.maxItems = 20, this.maxLength = 120});
+  // 12 trocas de até 90 caracteres: no máximo ~650 tokens por fala. O limite
+  // gratuito do Groq é por minuto e por dia: quanto menos tokens, menos espera.
+  LessonLog({this.maxItems = 12, this.maxLength = 90});
   final int maxItems; // trocas guardadas (as mais antigas saem)
   final int maxLength; // caracteres por pergunta ou resposta
   String? _pendingQuestion; // última pergunta da IA, ainda sem resposta
@@ -593,6 +595,19 @@ class LessonLog {
         ].join('\n');
 }
 
+/// Resposta da IA sem os campos vazios ou falsos, para guardar no histórico.
+/// Ela volta à IA a cada fala: sem isso, cada troca leva uns 100 caracteres de
+/// `"help": "", "slower": false, ...` que não dizem nada.
+String compactJson(String raw) {
+  try {
+    final data = jsonDecode(raw);
+    if (data is! Map<String, dynamic>) return raw;
+    data.removeWhere((_, v) => v == null || v == '' || v == false);
+    return jsonEncode(data);
+  } catch (_) {
+    return raw;
+  }
+}
 /// Histórico curto da conversa: últimas trocas (fala do aluno + resposta da IA).
 class ConversationHistory {
   ConversationHistory({this.maxExchanges = 4});
