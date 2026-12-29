@@ -20,6 +20,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/services/neural_tts_service.dart';
 import '../../core/services/voice_level.dart';
+import '../../core/services/lesson_keep_alive.dart';
 import '../../core/services/conversation_prompt.dart' show previousLessonText;
 import '../../core/services/conversation_service.dart';
 import '../../core/services/gemini_conversation_service.dart';
@@ -39,6 +40,8 @@ class ConversationScreen extends StatefulWidget {
 
 class _ConversationScreenState extends State<ConversationScreen> {
   final _sessionManager = SessionStateManager();
+  // Mantém a aula viva com a tela bloqueada (notificação com Pausar/Encerrar).
+  late final _keepAlive = LessonKeepAlive(onCommand: _onNotificationCommand);
   final _permissionHandler = AppPermissionHandler();
   // Whisper (identifica o idioma falado) quando há chave do Groq;
   // senão, o reconhecimento do navegador ou do aparelho.
@@ -184,6 +187,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final state = _sessionManager.state;
     final previous = _previousState;
     _previousState = state;
+    // Notificação: Pausar ↔ Continuar conforme o estado da aula.
+    unawaited(_keepAlive.setPaused(state == SessionState.paused));
 
     // Parada imediata: ao pausar ou encerrar (por voz ou pelo botão), a voz e
     // o microfone param na hora.
@@ -273,14 +278,38 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
+  // Botões da notificação da aula (tela bloqueada ou app em segundo plano).
+  void _onNotificationCommand(LessonNotificationCommand command) {
+    if (!mounted) return;
+    final state = _sessionManager.state;
+    switch (command) {
+      case LessonNotificationCommand.pause:
+        final active = state == SessionState.ready ||
+            state == SessionState.aiSpeaking ||
+            state == SessionState.listening ||
+            state == SessionState.processing ||
+            state == SessionState.correcting ||
+            state == SessionState.interval;
+        if (active) _sessionManager.transition(SessionState.paused);
+      case LessonNotificationCommand.resume:
+        if (state == SessionState.paused) _resumeSession();
+      case LessonNotificationCommand.end:
+        unawaited(_endSession());
+    }
+  }
+
   Future<void> _prepare() async {
     if (kDebugMode) {
+      unawaited(_keepAlive.start());
       _sessionManager.transition(SessionState.ready);
       return;
     }
     final granted = await _permissionHandler.requestMicrophone();
     if (!mounted) return;
     if (granted) {
+      // O serviço só pode começar com o app na frente: é agora.
+      await _keepAlive.start();
+      if (!mounted) return;
       _sessionManager.transition(SessionState.ready);
     } else {
       _sessionManager.transition(SessionState.noPermission);
@@ -1026,6 +1055,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // Saiu sem encerrar (ex.: botão voltar): guarda o que falta na memória.
     // Usa só o serviço e o armazenamento, não a tela.
     unawaited(_refreshMemory());
+    unawaited(_keepAlive.stop()); // tira a notificação da aula
     _sessionManager.removeListener(_onStateChanged);
     _sessionManager.dispose();
     _intervalRemaining.dispose();

@@ -1,0 +1,192 @@
+# Prosa (AI Language Companion) — guia para quem continua o projeto
+
+Leia este arquivo inteiro antes de mexer em qualquer coisa. Ele junta o que não está
+no código: como o dono gosta de trabalhar, o que já foi decidido (e por quê), o estado
+atual e as armadilhas conhecidas. O histórico de etapas está em
+`documentacao/plano-melhorias.md`. O arquivo `documentacao/resumo-sessao-2026-11-18.md`
+é antigo; este aqui o substitui.
+
+## O que é
+
+Tutor de idiomas por voz com IA, em Flutter (pasta `ai_language_app/`). O aluno conversa
+em voz alta com uma IA que corrige, explica em português e lembra do que ele contou.
+Pensado para usar sem as mãos (trajeto, carro). Nome provisório: **Prosa** (conferir
+registro antes de publicar). É um projeto pessoal e gratuito; por enquanto só o dono usa.
+
+Alvos: Chrome (desenvolvimento) e tablet Android (Vaio TL10, Android 13, id `4AK08N29U`).
+iPhone, Android Auto e CarPlay ficaram para depois.
+
+## Como o dono quer trabalhar (regras do projeto)
+
+- **Fale português** com ele. Código e nomes técnicos seguem o que já existe no projeto.
+- **Passos pequenos e graduais.** Antes de cada passo: explique o que vai fazer e por quê.
+  Depois: mostre o resultado. Só avance com a confirmação dele. Ele quer acompanhar.
+- **Pergunte antes de decisões grandes**, mas se ele disser "decida você", decida e
+  explique a escolha.
+- **Commit e push só quando ele pedir** ("realizar commit e push"). Antes de cada commit,
+  procure chaves nos arquivos que entram (`gsk_...` do Groq, `AIza...` do Google).
+- **Custo zero.** Nada pago. Groq no nível gratuito.
+- **Chaves nunca** em arquivo, no git ou no chat. Ela entra só por
+  `--dart-define=GROQ_API_KEY=...`. (Uma chave já foi colada no chat uma vez: foi
+  recomendado girar/apagar a antiga no console do Groq.)
+- **Só voz na aula**, sem botões para responder. Os botões Pausar/Continuar/Encerrar
+  existem como apoio.
+- Ele não quer copiar outros apps (Praktika etc.). Evite buscar inspiração em apps
+  concorrentes; o visual foi decidido por ele e por esta equipe de IA.
+- Mostre prévias de tela (imagens) antes de pedir que ele teste: ver "Prévias" abaixo.
+
+## Decisões tomadas (não refazer sem motivo)
+
+**IA de conversa:** Groq, modelos `openai/gpt-oss-120b` com reserva `openai/gpt-oss-20b`.
+Descartados: Gemini gratuito (lento, erro 503, usa os dados para treino), AWS Bedrock/Polly/
+Transcribe (bloqueados por política da empresa e pagos), OpenRouter (50 pedidos/dia),
+Cerebras (só período de teste), Mistral (incerto). Limites gratuitos do Groq (conferir no
+console): cerca de 8.000 tokens/min e 200.000 tokens/dia por modelo. Por isso cada
+fala precisa ser enxuta.
+
+**Reconhecimento de fala:** Whisper do Groq (`whisper-large-v3-turbo`) com o **idioma
+fixo** no idioma da aula. A identificação automática foi descartada: com sotaque ela
+errava (português, espanhol, islandês) e traduzia a fala. Um pedido feito em português
+chega traduzido para o idioma da aula; **a IA reconhece pedidos de ajuda pelo sentido**
+(`conversation_prompt.dart`). Frases como "não entendi essa frase" são reconhecidas pelo
+app (`isNotUnderstoodRequest`) e marcadas `[NOT UNDERSTOOD]`.
+O fim da fala é detectado por silêncio: `SpeechEndDetector.endSilence` = **2,5 s**
+(era 3 s). Menos que 2 s corta quem faz pausas para pensar.
+
+**Marcação de idiomas no texto da IA:** palavras do idioma da aula entre chaves `{word}`;
+traduções entre aspas. Isso decide qual voz fala cada trecho (`speech_segments.dart`).
+Nos níveis A1–B2 as instruções de correção e a ajuda saem em **português**; se vierem com
+inglês fora das chaves, o app pede reescrita (`looksEnglishOutsideBraces`,
+`rewriteInstruction`) e, se falhar, usa `fallbackInstruction`.
+
+**Voz (TTS):**
+- Chrome: API de voz do navegador usada direto (`web_speech*.dart`), não o `flutter_tts`
+  (travava em silêncio).
+- Android: **vozes neurais baixadas no aparelho** (sherpa-onnx + modelos Piper: Faber pt-BR,
+  Lessac en-US), com a voz do sistema (`flutter_tts`) como reserva.
+  `sherpa_onnx` está **fixado em 1.13.8** porque a 2.x removeu o espeak-ng que as vozes
+  Piper exigem. O espeak-ng é GPL: para distribuir o app, preferir o **Supertonic 3**
+  (123 MB, 31 idiomas, sem espeak-ng). As vozes ainda não agradam o bastante; falta
+  comparar Piper pt_BR **Dii** e **Miro** ("high") e o Supertonic.
+- O tocador (`audioplayers`) precisa de **arquivo**, não de bytes em memória.
+
+**Conversa (qualidade):** o app sorteia o estilo de cada resposta (`TurnStyler`: história,
+opinião, curiosidade, comentário sem pergunta, pergunta divertida, simples) para não virar
+entrevista. `LessonLog` (12 trocas de até 90 caracteres) evita perguntas repetidas. O
+histórico completo guarda só 4 trocas, sem campos vazios (`compactJson`).
+Memória do aluno: uma por idioma, atualizada a cada 4 falas e no fim da aula
+(`memory_store.dart`); a nota da aula é retomada na saudação se foi há até 14 dias.
+
+**Aula:** modo contínuo (2 s entre comentário e pergunta) e intervalado (30 s, 1 min, 2 min,
+com o microfone ligado). Pausa por voz ("continuar" retoma). Ao encerrar: resumo (falado
+em português nos níveis A1–B2), despedida e volta à tela inicial.
+
+**Visual:** tudo em `lib/app/brand.dart` (cores, fonte Plus Jakarta Sans, tamanhos).
+Tela inicial e Configurações usam `AppScreen`. A aula é uma tela de mensageiro
+(`chat_widgets.dart`): balões, o "organismo" animado da IA (`AiOrb`), contorno de luz da
+tela (`ScreenGlow`), cores por estado (`stateColor`), pulso com o volume das vozes
+(`voice_level.dart`). O símbolo do app são dois balões (`brand_mark.dart`); o organismo
+fica só na aula.
+
+**Aula com a tela bloqueada (Android):** serviço em primeiro plano
+(`lesson_keep_alive.dart`, pacote `flutter_foreground_task`) com notificação
+"Prosa · aula em andamento" e botões Pausar/Continuar/Encerrar. Começa com o app na frente
+(exigência do Android para microfone) e termina com a aula.
+
+## Mapa do código (`ai_language_app/lib/`)
+
+- `app/` — `brand.dart` (padrão visual), `app.dart`, `router.dart`.
+- `core/services/` — IA e fala:
+  `conversation_prompt.dart` (instruções, estilos, `LessonLog`, `compactJson`),
+  `groq_conversation_service.dart` / `gemini_...` / `mock_...`,
+  `whisper_stt_service.dart` + `whisper_audio.dart` (gravação, `SpeechEndDetector`),
+  `neural_tts_service.dart` + `neural_tts_engine_*.dart` + `neural_voices.dart` (vozes),
+  `device_tts_service.dart`, `web_speech*.dart`, `speech_segments.dart`,
+  `voice_commands.dart`, `voice_level.dart`, `lesson_keep_alive.dart`.
+- `core/storage/` — `memory_store.dart`, `settings_controller.dart`.
+- `domain/` — modelos (`app_settings`, `session_config`, níveis CEFR), `session/`
+  (`lesson_summary.dart`, `session_state*.dart`).
+- `features/conversation/` — `conversation_screen.dart` (a aula inteira: ciclo de fala,
+  correção, intervalo, pausa), `chat_widgets.dart` (visual da aula).
+  `driving_conversation_screen.dart` é um protótipo antigo do modo carro (só no teste).
+- `features/home/`, `features/settings/`, `features/common/` — telas e componentes.
+- `test/` — testes. `tool/` — ferramentas de prévia e de ícone (não são testes normais).
+
+## Como rodar e verificar (PowerShell, Windows)
+
+Rodar no navegador (use o Chrome normal em `http://localhost:8080`; a janela que o
+Flutter abre com `-d chrome` dá erro `audio-capture`):
+```powershell
+cd ai_language_app
+$env:GROQ_API_KEY = Read-Host "Cole a chave do Groq"
+flutter run -d web-server --web-port 8080 --dart-define=GROQ_API_KEY=$env:GROQ_API_KEY
+```
+No tablet: `flutter run --release -d 4AK08N29U --dart-define=GROQ_API_KEY=$env:GROQ_API_KEY`.
+
+Verificação padrão antes de entregar:
+```powershell
+flutter analyze lib test tool   # só avisos de 'material.dart' obsoleto são aceitáveis
+flutter test                    # 113 testes passando no último estado conhecido
+flutter build web --debug
+flutter build apk --release --split-per-abi --target-platform android-arm64
+```
+Prévias de tela em imagem (sem abrir o app), em `build/preview/`:
+```powershell
+$env:FLUTTER_ROOT = Split-Path (Split-Path (Get-Command flutter).Source)
+flutter test tool/chat_preview_test.dart
+```
+Ícone do app: `flutter test tool/gen_icon_test.dart` e depois `dart run flutter_launcher_icons`.
+
+## Ambiente e armadilhas conhecidas
+
+- **Notebook da empresa com Zscaler.** O Gradle usa `C:\Users\fabio.vsilva\.gradle\certs\cacerts-zscaler`
+  configurado em `gradle.properties` (trustStore). Se o build falhar por certificado, é isso.
+- **Modo de desenvolvedor do Windows** precisa estar ligado (o Flutter 3.5x exige links
+  simbólicos dos plugins). Já está ligado.
+- **PowerShell:** a saída de comandos às vezes vem vazia. Grave em arquivo
+  (`> $env:TEMP\x.txt 2>&1`) e leia depois.
+- **Edições:** não rode duas edições no mesmo arquivo ao mesmo tempo (uma some). Confira
+  com `Select-String`. Chamadas paralelas que dependem de um arquivo temporário criado na
+  mesma rodada dão corrida. Arquivos têm finais de linha misturados (CRLF/LF): ao trocar
+  texto por script, confirme que a troca valeu.
+- **`dart format`** reescreve o arquivo inteiro; use só em arquivos que você está mexendo.
+- **Gradle/Kotlin:** projeto está em Kotlin 2.4.20 e Gradle 9.5; mantenha acima de
+  2.2.20 / 8.11.1 (exigência do `flutter_foreground_task`).
+- **Favicon do navegador** fica em cache; use Ctrl+Shift+R. O `index.html` usa `?v=2`.
+- **Não vi o app rodando no aparelho** quando a IA anterior trabalhou: tudo que depende do
+  tablet (voz, microfone, serviço em primeiro plano, bateria) precisa do teste do dono.
+
+## Estado atual
+
+Feito e no GitHub (último commit conhecido: `12097a1`): Whisper, comandos de voz, modo
+intervalado, memória e resumo da aula, vozes naturais, conversa com estilos e sem repetição,
+padrão visual, tela inicial, aula estilo mensageiro, organismo e contorno, ícone do app,
+pulso com o volume da voz.
+
+**Ainda sem commit** (feito, compila, 113 testes passam, falta o dono testar no tablet):
+serviço em primeiro plano da aula (`lesson_keep_alive.dart`, manifesto, `conversation_screen`),
+favicon de 64x64 e nome do app nos arquivos web.
+
+## O que falta (ordem sugerida)
+
+1. **Testes do dono no tablet** (ícone, círculo pulsando, aula com a tela bloqueada, bateria).
+2. **Aula em segundo plano, etapa 2:** interrupções com `audio_session` — pausar sozinha
+   em ligação, outro app tomando o áudio, fone/Bluetooth desconectando; retomar só por
+   "continuar" (nunca sozinha depois de ligação).
+3. **Etapa 3:** oferecer a exceção de otimização de bateria (`requestIgnoreBatteryOptimization`).
+4. **Carro:** áudio e microfone pelo Bluetooth do carro, iniciar ao conectar, tela com botões
+   grandes (substitui o protótipo `driving_conversation_screen.dart`). Android Auto não tem
+   categoria para conversa com IA; CarPlay criou uma em 2026 (exige Mac e conta Apple paga).
+   Caminho provável no Android: modo carro no próprio aparelho, som por Bluetooth.
+5. **Vozes naturais:** ouvir e escolher entre Piper Dii/Miro e Supertonic 3.
+6. **Conversa:** melhorar com base no que o dono perceber. Ideias: cenas de role-play
+   (etapa 5), personalização (etapa 7), hábito e conquistas (etapa 8).
+7. Antes de publicar: conferir o nome, licenças (espeak-ng é GPL; fonte OFL em
+   `assets/fonts/OFL.txt`), política de privacidade (a fala vai ao Groq).
+
+## Dicas finais para a próxima IA
+
+- Leia `documentacao/plano-melhorias.md` para o histórico de cada etapa e os porquês.
+- Comece cada sessão rodando `flutter analyze` e `flutter test` para saber de onde parte.
+- Quando algo parecer estranho na tela, gere a prévia em imagem e olhe antes de pedir teste.
+- Prefira mudanças pequenas e reversíveis; o dono testa no tablet e responde com o que viu.

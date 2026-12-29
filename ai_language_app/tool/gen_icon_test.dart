@@ -14,8 +14,9 @@ import 'package:ai_language_app/features/common/brand_mark.dart';
 const _bg = Color(0xFF0E1420);
 const _size = 1024.0;
 
-Future<void> _save(WidgetTester tester, String name, Widget widget) async {
-  tester.view.physicalSize = const Size(_size, _size);
+Future<void> _save(WidgetTester tester, String name, Widget widget,
+    {double size = _size, String dir = 'assets/icon'}) async {
+  tester.view.physicalSize = Size(size, size);
   tester.view.devicePixelRatio = 1;
   final key = GlobalKey();
   await tester.pumpWidget(Directionality(
@@ -28,7 +29,7 @@ Future<void> _save(WidgetTester tester, String name, Widget widget) async {
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('assets/icon/$name.png')
+    File('$dir/$name.png')
       ..createSync(recursive: true)
       ..writeAsBytesSync(bytes!.buffer.asUint8List());
   });
@@ -67,6 +68,22 @@ void main() {
         alignment: Alignment.center,
         child: const BrandLogo(size: 520, gap: _bg),
       ),
+    );
+    // Ícone da aba do navegador: só o símbolo, grande o bastante para ficar
+    // nítido em telas de alta resolução (o navegador reduz sozinho).
+    await _save(
+      tester,
+      'favicon',
+      const SizedBox(
+        width: 64,
+        height: 64,
+        child: Padding(
+          padding: EdgeInsets.all(2),
+          child: BrandLogo(size: 60, gap: _bg),
+        ),
+      ),
+      size: 64,
+      dir: 'web',
     );
   });
 }
