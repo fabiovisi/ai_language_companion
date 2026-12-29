@@ -63,6 +63,27 @@ void main() {
     await reopened.update((s) => s.copyWith(hideAiText: false));
     expect(reopened.value.hideAiText, isFalse);
   });
+  test('rigor das correções: padrão equilibrado, guardado e repassado à sessão', () async {
+    final store = _MemoryStore();
+    final controller = SettingsController(store);
+    await controller.load();
+    expect(controller.value.rigor, CorrectionRigor.balanced);
+    expect(controller.value.toSessionConfig().rigor, CorrectionRigor.balanced);
+    await controller.update((s) => s.copyWith(rigor: CorrectionRigor.strict));
+    final reopened = SettingsController(store);
+    await reopened.load();
+    expect(reopened.value.rigor, CorrectionRigor.strict);
+    expect(reopened.value.toSessionConfig().rigor, CorrectionRigor.strict);
+  });
+
+  test('rigor desconhecido (versão antiga) volta ao equilibrado', () async {
+    final store = _MemoryStore();
+    await store.setString('app_settings_v1', '{"rigor":"inexistente"}');
+    final controller = SettingsController(store);
+    await controller.load();
+    expect(controller.value.rigor, CorrectionRigor.balanced);
+  });
+
   test('modo intervalado: guarda o intervalo e passa para a sessão', () async {
     final store = _MemoryStore();
     await SettingsController(store).update((s) =>

@@ -75,9 +75,19 @@ class MockConversationService implements ConversationService {
   @override
   Future<String?> rewriteInstruction(String instruction) async => null;
 
+  @override
+  Future<List<DrillPhrase>> generatePhrases({
+    required StudentProfile profile,
+    required SessionConfig config,
+    int count = 6,
+  }) async => fallbackDrillPhrases(profile.targetLanguage);
+
   // O mock não usa nem atualiza a memória.
   @override
   String? memory;
+
+  @override
+  bool comprehensionFocus = false;
 
   @override
   Future<MemoryUpdate?> updateMemory({
@@ -92,6 +102,7 @@ class MockConversationService implements ConversationService {
     required StudentProfile profile,
     required SessionConfig config,
     String? previousLesson, // o mock não retoma a aula anterior
+    List<String> reviewItems = const [], // nem faz aquecimento
   }) async =>
       fallbackOpening(profile.targetLanguage);
 

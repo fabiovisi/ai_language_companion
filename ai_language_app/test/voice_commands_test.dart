@@ -15,6 +15,20 @@ void main() {
         'weekends'), isFalse);
   });
 
+  test('"próxima" pula a frase do exercício', () {
+    expect(detectCommand('Próxima'), VoiceCommand.next);
+    expect(detectCommand('Pular, por favor.'), VoiceCommand.next);
+    expect(detectCommand('Next one'), VoiceCommand.next);
+    expect(detectCommand('Skip it.'), VoiceCommand.next);
+    expect(detectCommand('Siguiente'), VoiceCommand.next);
+    // Só vale como fala inteira.
+    expect(detectCommand('I will go to the next station'), isNull);
+    // E só onde o comando é aceito.
+    expect(
+        detectCommand('Next', allowed: const {VoiceCommand.pause}), isNull);
+    expect(commandLabel(VoiceCommand.next), 'Próxima frase');
+  });
+
   test('comandos em português e no idioma da aula', () {
     expect(detectCommand('Pausa.'), VoiceCommand.pause);
     expect(detectCommand('pause'), VoiceCommand.pause);

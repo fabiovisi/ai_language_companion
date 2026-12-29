@@ -42,9 +42,14 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
     required StudentProfile profile,
     required SessionConfig config,
     String? previousLesson,
+    List<String> reviewItems = const [],
   }) async {
     final turn = await _turn(
-        openingMessage(config, previousLesson: previousLesson), '', profile, config);
+        openingMessage(config,
+            previousLesson: previousLesson, reviewItems: reviewItems),
+        '',
+        profile,
+        config);
     // Sem resposta válida da IA: abertura fixa no idioma da aula.
     return lastError != null || turn.hasCorrection
         ? fallbackOpening(profile.targetLanguage)
@@ -61,7 +66,7 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
       _turn(
           withStyle(
               markUtterance(userUtterance, isRetry: isRetryAfterCorrection),
-              _styler.next()),
+              _styler.next(listeningFocus: comprehensionFocus)),
           userUtterance, profile, config);
 
   Future<AiTurn> _turn(String message, String userUtterance,
@@ -137,7 +142,39 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
   }
 
   @override
+  Future<List<DrillPhrase>> generatePhrases({
+    required StudentProfile profile,
+    required SessionConfig config,
+    int count = 6,
+  }) async {
+    final messages = [
+      {
+        'role': 'system',
+        'content': phraseDrillInstructions(profile, config, count),
+      },
+      {'role': 'user', 'content': 'Create the phrases now.'},
+    ];
+    try {
+      for (final m in _models) {
+        final raw = await _tryModel(m, messages);
+        if (raw == null) continue;
+        try {
+          final phrases = drillPhrasesFromJson(
+            jsonDecode(raw) as Map<String, dynamic>,
+          );
+          if (phrases.isNotEmpty) return phrases;
+        } catch (_) {
+          continue;
+        }
+      }
+    } catch (_) {}
+    return fallbackDrillPhrases(profile.targetLanguage);
+  }
+  @override
   String? memory;
+
+  @override
+  bool comprehensionFocus = false;
 
   @override
   Future<MemoryUpdate?> updateMemory({

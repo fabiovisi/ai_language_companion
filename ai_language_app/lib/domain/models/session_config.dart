@@ -2,6 +2,10 @@ enum SessionMode { continuous, spaced }
 
 enum SpeechRate { normal, slow, verySlow }
 
+/// Quanto a IA corrige: só o que atrapalha o entendimento, o que importa mais
+/// (padrão) ou todo erro claro.
+enum CorrectionRigor { relaxed, balanced, strict }
+
 /// Intervalos disponíveis no modo intervalado, em segundos.
 const spacedIntervalOptions = [30, 60, 120];
 const defaultSpacedIntervalSeconds = 60;
@@ -21,11 +25,15 @@ class SessionConfig {
   /// Modo intervalado: tempo entre o comentário da IA e a próxima pergunta.
   final Duration spacedInterval;
 
+  /// Rigor das correções (ver [CorrectionRigor]).
+  final CorrectionRigor rigor;
+
   const SessionConfig({
     this.topic,
     required this.mode,
     required this.speechRate,
     this.spacedInterval =
         const Duration(seconds: defaultSpacedIntervalSeconds),
+    this.rigor = CorrectionRigor.balanced,
   });
 }

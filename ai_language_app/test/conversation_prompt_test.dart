@@ -20,6 +20,103 @@ void main() {
     expect(compactJson('não é json'), 'não é json');
   });
 
+  test('frases do exercício de repetição: lê só o que vale', () {
+    final phrases = drillPhrasesFromJson({
+      'phrases': [
+        {'text': ' Nice to meet you. ', 'meaning': 'Prazer em conhecer.'},
+        {'text': '', 'meaning': 'vazia'},
+        {'meaning': 'sem texto'},
+        {'text': 'See you soon.'},
+        'não é um item',
+      ],
+    });
+    expect(phrases.map((p) => p.text), ['Nice to meet you.', 'See you soon.']);
+    expect(phrases.first.meaning, 'Prazer em conhecer.');
+    expect(phrases.last.meaning, isNull);
+    // Fora do formato: lista vazia, sem quebrar.
+    expect(drillPhrasesFromJson({'phrases': 'x'}), isEmpty);
+    expect(drillPhrasesFromJson({}), isEmpty);
+    // Limite de frases.
+    expect(
+      drillPhrasesFromJson({
+        'phrases': [for (var i = 0; i < 30; i++) {'text': 'Phrase $i'}],
+      }, max: 8).length,
+      8,
+    );
+  });
+
+  test('frases de reserva existem em todos os idiomas, com significado', () {
+    for (final language in ['Inglês', 'Espanhol', 'Francês', 'Alemão', 'Italiano']) {
+      final phrases = fallbackDrillPhrases(language);
+      expect(phrases.length, greaterThanOrEqualTo(6), reason: language);
+      expect(phrases.every((p) => p.text.isNotEmpty && p.meaning != null), isTrue,
+          reason: language);
+    }
+    // Idioma desconhecido usa inglês.
+    expect(fallbackDrillPhrases('Klingon').first.text, 'Nice to meet you.');
+  });
+
+  test('instruções do exercício pedem frases do nível, sem chaves', () {
+    const profile = StudentProfile(
+      targetLanguage: 'Inglês',
+      cefrLevel: CefrLevel.a2,
+      lastSessionConfig: SessionConfig(
+          mode: SessionMode.continuous, speechRate: SpeechRate.normal),
+    );
+    final text = phraseDrillInstructions(
+        profile,
+        const SessionConfig(
+            mode: SessionMode.continuous,
+            speechRate: SpeechRate.normal,
+            topic: 'Viagem'),
+        6);
+    expect(text, contains('Exactly 6 phrases'));
+    expect(text, contains('Viagem'));
+    expect(text, contains('3 to 7 words')); // nível A2: frases curtas
+    expect(text, contains('no curly braces'));
+  });
+
+  test('perguntas de compreensão: raras por padrão, frequentes ao treinar a escuta', () {
+    int checks({required bool focus}) {
+      final styler = TurnStyler(random: Random(3));
+      return [for (var i = 0; i < 2000; i++) styler.next(listeningFocus: focus)]
+          .where((s) => s == TurnStyle.check)
+          .length;
+    }
+
+    final normal = checks(focus: false) / 2000;
+    final focused = checks(focus: true) / 2000;
+    expect(normal, inInclusiveRange(0.08, 0.2)); // cerca de 1 em 8
+    expect(focused, inInclusiveRange(0.25, 0.4)); // cerca de 3 em 10
+    expect(focused, greaterThan(normal * 1.8));
+    // O estilo de compreensão pede uma pergunta que confira o que foi dito.
+    expect(withStyle('I like it', TurnStyle.check),
+        contains('checks whether the student understood'));
+  });
+
+  test('rigor das correções muda a regra enviada à IA', () {
+    const profile = StudentProfile(
+      targetLanguage: 'Inglês',
+      cefrLevel: CefrLevel.a2,
+      lastSessionConfig: SessionConfig(
+          mode: SessionMode.continuous, speechRate: SpeechRate.normal),
+    );
+    String rules(CorrectionRigor rigor) => conversationInstructions(
+        profile,
+        SessionConfig(
+            mode: SessionMode.continuous,
+            speechRate: SpeechRate.normal,
+            rigor: rigor));
+    expect(rules(CorrectionRigor.relaxed), contains('Be relaxed'));
+    expect(rules(CorrectionRigor.balanced), contains('Be balanced'));
+    expect(rules(CorrectionRigor.strict), contains('Be strict'));
+    // As três regras são exclusivas e a correção é de uma coisa por vez.
+    expect(rules(CorrectionRigor.strict), isNot(contains('Be relaxed')));
+    expect(rules(CorrectionRigor.relaxed), contains('Correct ONE thing at a time'));
+    // O nível entra na regra equilibrada.
+    expect(rules(CorrectionRigor.balanced), contains('level A2'));
+  });
+
   test('estilo da resposta: varia e nunca repete o anterior', () {
     final styler = TurnStyler(random: Random(7));
     final styles = [for (var i = 0; i < 200; i++) styler.next()];

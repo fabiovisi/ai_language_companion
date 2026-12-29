@@ -130,6 +130,33 @@ void main() {
     expect(find.text('Toque para ver o texto'), findsNothing);
   });
 
+  testWidgets('balão de clareza mostra a nota e o que treinar', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(children: const [
+          ChatBubble(
+              message: ChatMessage(ChatKind.result, 'Muito bom!',
+                  score: 85, hint: 'Para treinar: learned')),
+          ChatBubble(
+              message: ChatMessage(ChatKind.result, 'Vamos tentar de novo.',
+                  score: 30)),
+        ]),
+      ),
+    ));
+    expect(find.text('85%'), findsOneWidget);
+    expect(find.text('30%'), findsOneWidget);
+    expect(find.text('Para treinar: learned'), findsOneWidget);
+    expect(find.text('Clareza'), findsNWidgets(2));
+    // Cores: verde-água para nota alta, laranja para nota baixa.
+    expect(scoreColor(95), ChatColors.listening);
+    expect(scoreColor(70), ChatColors.processing);
+    expect(scoreColor(30), ChatColors.correction);
+    expect(tester.takeException(), isNull);
+  });
+
   test('cor por estado', () {
     expect(stateColor(SessionState.listening), ChatColors.listening);
     expect(stateColor(SessionState.aiSpeaking), ChatColors.speaking);

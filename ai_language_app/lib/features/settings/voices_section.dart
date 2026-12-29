@@ -39,7 +39,7 @@ class _VoicesSectionState extends State<VoicesSection> {
 
   @override
   void dispose() {
-    _player.stop();
+    _player.stop().catchError((_) {}); // parar a amostra ao sair da tela
     super.dispose();
   }
 

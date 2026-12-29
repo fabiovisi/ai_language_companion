@@ -40,9 +40,14 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
     required StudentProfile profile,
     required SessionConfig config,
     String? previousLesson,
+    List<String> reviewItems = const [],
   }) async {
     final turn = await _turn(
-        openingMessage(config, previousLesson: previousLesson), '', profile, config);
+        openingMessage(config,
+            previousLesson: previousLesson, reviewItems: reviewItems),
+        '',
+        profile,
+        config);
     // Sem resposta válida da IA: abertura fixa no idioma da aula.
     return lastError != null || turn.hasCorrection
         ? fallbackOpening(profile.targetLanguage)
@@ -59,7 +64,7 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
       _turn(
           withStyle(
               markUtterance(userUtterance, isRetry: isRetryAfterCorrection),
-              _styler.next()),
+              _styler.next(listeningFocus: comprehensionFocus)),
           userUtterance, profile, config);
 
   Future<AiTurn> _turn(String message, String userUtterance,
@@ -120,6 +125,43 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
     }
   }
 
+  @override
+  Future<List<DrillPhrase>> generatePhrases({
+    required StudentProfile profile,
+    required SessionConfig config,
+    int count = 6,
+  }) async {
+    try {
+      final raw = await _generate(
+        phraseDrillInstructions(profile, config, count),
+        [_content('user', 'Create the phrases now.')],
+        schema: _phrasesSchema,
+      );
+      final phrases = drillPhrasesFromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+      if (phrases.isNotEmpty) return phrases;
+    } catch (_) {}
+    return fallbackDrillPhrases(profile.targetLanguage);
+  }
+
+  static const _phrasesSchema = {
+    'type': 'OBJECT',
+    'properties': {
+      'phrases': {
+        'type': 'ARRAY',
+        'items': {
+          'type': 'OBJECT',
+          'properties': {
+            'text': {'type': 'STRING'},
+            'meaning': {'type': 'STRING'},
+          },
+          'required': ['text'],
+        },
+      },
+    },
+    'required': ['phrases'],
+  };
   static const _rewriteSchema = {
     'type': 'OBJECT',
     'properties': {
@@ -130,6 +172,9 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
 
   @override
   String? memory;
+
+  @override
+  bool comprehensionFocus = false;
 
   @override
   Future<MemoryUpdate?> updateMemory({

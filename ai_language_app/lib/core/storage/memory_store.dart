@@ -43,6 +43,7 @@ class MemoryStore {
     try {
       await _store.remove(_key(language));
       await _store.remove(_lessonKey(language));
+      await _store.remove(_reviewKey(language));
     } catch (_) {}
   }
 
@@ -77,6 +78,52 @@ class MemoryStore {
         }),
       );
     } catch (_) {}
+  }
+
+  // — Frases para revisar: as correções da última aula, para o aquecimento —
+  static String _reviewKey(String language) => 'review_v1_$language';
+
+  /// Quanto tempo as frases para revisar continuam valendo.
+  static const reviewMaxAge = Duration(days: 14);
+
+  /// Guarda as frases (formas corretas) que o aluno errou na última aula.
+  /// Lista vazia apaga as anteriores: ele foi bem e não há o que revisar.
+  Future<void> saveReviewItems(String language, List<String> items,
+      {DateTime? date}) async {
+    try {
+      if (items.isEmpty) {
+        await _store.remove(_reviewKey(language));
+        return;
+      }
+      await _store.setString(
+        _reviewKey(language),
+        jsonEncode({
+          'items': items,
+          'date': (date ?? DateTime.now()).toIso8601String(),
+        }),
+      );
+    } catch (_) {}
+  }
+
+  /// Frases para revisar do idioma, ou lista vazia se não houver, se forem
+  /// antigas demais ou se o dado estiver ruim.
+  Future<List<String>> loadReviewItems(String language, {DateTime? now}) async {
+    try {
+      final raw = await _store.getString(_reviewKey(language));
+      if (raw == null) return [];
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final date = DateTime.tryParse('${data['date']}');
+      final items = data['items'];
+      if (date == null || items is! List) return [];
+      final today = now ?? DateTime.now();
+      if (today.difference(date) > reviewMaxAge) return [];
+      return [
+        for (final item in items)
+          if (item is String && item.trim().isNotEmpty) item.trim(),
+      ];
+    } catch (_) {
+      return [];
+    }
   }
 }
 

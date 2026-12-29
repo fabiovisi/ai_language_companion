@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_language_app/app/brand.dart';
 import 'package:ai_language_app/domain/session/lesson_summary.dart';
+import 'package:ai_language_app/core/storage/progress_store.dart';
 import 'package:ai_language_app/core/storage/settings_controller.dart';
 import 'package:ai_language_app/features/common/brand_mark.dart';
 import 'package:ai_language_app/features/home/home_screen.dart';
@@ -79,7 +80,8 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
     ChatActivity activity = ChatActivity.none,
     double? progress,
     bool end = false,
-    bool hideAi = false}) async {
+    bool hideAi = false,
+    List<ChatMessage>? messages}) async {
   // Lista invertida: abre no fim; end=false mostra o início.
   final scroll = ScrollController();
   tester.view.physicalSize = size * 2;
@@ -93,7 +95,7 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
       child: ChatLayout(
         title: 'Inglês',
         subtitle: 'Básico · Viagem',
-        messages: _sample(),
+        messages: messages ?? _sample(),
         hideAiText: hideAi,
         headerActions: [
           IconButton(
@@ -307,7 +309,24 @@ void main() {
         state: SessionState.listening,
         activity: ChatActivity.userSpeaking,
         hideAi: true);
-    await _shot(tester, 'celular_pausado', const Size(400, 860),
+    await _shot(tester, 'exercicio_frases', const Size(400, 860),
+        state: SessionState.listening,
+        activity: ChatActivity.userSpeaking,
+        end: true,
+        messages: const [
+          ChatMessage(ChatKind.system, 'Repetir frases · 6 frases'),
+          ChatMessage(ChatKind.system, 'Frase 1 de 6'),
+          ChatMessage(ChatKind.ai, 'Could you speak more slowly, please?'),
+          ChatMessage(ChatKind.system, 'Você poderia falar mais devagar, por favor?'),
+          ChatMessage(ChatKind.user, 'Could you speak more slow please'),
+          ChatMessage(ChatKind.result, 'Quase lá.',
+              score: 71, hint: 'Para treinar: slowly'),
+          ChatMessage(ChatKind.user, 'Could you speak more slowly please'),
+          ChatMessage(ChatKind.result, 'Excelente!', score: 100),
+          ChatMessage(ChatKind.system, 'Frase 2 de 6'),
+          ChatMessage(ChatKind.ai, 'I would like a cup of coffee.'),
+          ChatMessage(ChatKind.system, 'Eu gostaria de um café.'),
+        ]);    await _shot(tester, 'celular_pausado', const Size(400, 860),
         state: SessionState.paused, end: true);
     await _shot(tester, 'tablet_intervalo', const Size(800, 1200),
         state: SessionState.interval, progress: 0.6);
@@ -316,6 +335,31 @@ void main() {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     await tester.runAsync(() => appSettings.update((c) => c.copyWith(topic: () => 'Viagem')));
+    // Histórico de exemplo, para o cartão "Sua semana" aparecer.
+    await tester.runAsync(() async {
+      final now = DateTime.now();
+      await progressStore.record(LessonRecord(
+          date: now.subtract(const Duration(days: 1)),
+          seconds: 900,
+          answers: 14,
+          corrections: 2,
+          words: 4,
+          language: 'Inglês'));
+      await progressStore.record(LessonRecord(
+          date: now,
+          seconds: 1500,
+          answers: 22,
+          corrections: 3,
+          words: 6,
+          language: 'Inglês'));
+    });
+    await _screen(tester, 'home_largo', const Size(1280, 720), const HomeScreen());
+    await _screen(tester, 'configuracoes_largo', const Size(1280, 720),
+        const SettingsScreen());
+    await _shot(tester, 'aula_larga', const Size(1280, 720),
+        state: SessionState.listening,
+        activity: ChatActivity.userSpeaking,
+        end: true);
     await _screen(tester, 'home', const Size(400, 860), const HomeScreen());
     await _screen(
         tester, 'home_tablet', const Size(800, 1200), const HomeScreen());

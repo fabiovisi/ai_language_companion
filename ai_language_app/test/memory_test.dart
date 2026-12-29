@@ -57,6 +57,51 @@ void main() {
     });
   });
 
+  group('frases para revisar (aquecimento)', () {
+    final now = DateTime(2026, 12, 20, 10);
+
+    test('guarda e lê as frases da última aula', () async {
+      final store = MemoryStore(_MemoryKv());
+      expect(await store.loadReviewItems('Inglês', now: now), isEmpty);
+      await store.saveReviewItems(
+          'Inglês', ['I went to the park.', 'She has two brothers.'],
+          date: DateTime(2026, 12, 19));
+      expect(await store.loadReviewItems('Inglês', now: now),
+          ['I went to the park.', 'She has two brothers.']);
+      // Cada idioma tem as suas.
+      expect(await store.loadReviewItems('Espanhol', now: now), isEmpty);
+    });
+
+    test('frases com mais de 14 dias não valem mais', () async {
+      final store = MemoryStore(_MemoryKv());
+      await store.saveReviewItems('Inglês', ['I went.'],
+          date: DateTime(2026, 12, 5)); // 15 dias antes
+      expect(await store.loadReviewItems('Inglês', now: now), isEmpty);
+      await store.saveReviewItems('Inglês', ['I went.'],
+          date: DateTime(2026, 12, 7)); // 13 dias antes
+      expect(await store.loadReviewItems('Inglês', now: now), ['I went.']);
+    });
+
+    test('lista vazia apaga as frases anteriores', () async {
+      final store = MemoryStore(_MemoryKv());
+      await store.saveReviewItems('Inglês', ['I went.'], date: now);
+      await store.saveReviewItems('Inglês', const []);
+      expect(await store.loadReviewItems('Inglês', now: now), isEmpty);
+    });
+
+    test('apagar a memória também apaga as frases para revisar', () async {
+      final store = MemoryStore(_MemoryKv());
+      await store.saveReviewItems('Inglês', ['I went.'], date: now);
+      await store.clear('Inglês');
+      expect(await store.loadReviewItems('Inglês', now: now), isEmpty);
+    });
+
+    test('dado corrompido não quebra', () async {
+      final kv = _MemoryKv()..data['review_v1_Inglês'] = 'não é json';
+      expect(await MemoryStore(kv).loadReviewItems('Inglês', now: now), isEmpty);
+    });
+  });
+
   group('instruções', () {
     test('com memória: entra nas instruções da aula', () {
       final text = conversationInstructions(_profile, _config,

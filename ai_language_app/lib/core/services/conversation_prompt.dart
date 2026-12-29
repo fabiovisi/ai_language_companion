@@ -44,6 +44,15 @@ ${memory.trim()}
   final language = profile.targetLanguage;
   final level = profile.cefrLevel.name.toUpperCase();
   final topic = config.topic ?? 'free conversation (student chooses)';
+  // Quanto corrigir: o aluno escolhe nas Configurações.
+  final correctionPolicy = switch (config.rigor) {
+    CorrectionRigor.relaxed =>
+      'Be relaxed: correct only an error that makes the sentence hard to understand, or one the student keeps repeating. Let every small slip pass and keep the conversation flowing.',
+    CorrectionRigor.balanced =>
+      'Be balanced: correct errors that change the meaning, basic errors for level $level, and mistakes the student repeats or that appear in the notes about recurring mistakes. Let small slips (an article, a minor preposition) pass when the sentence is clear and the student is talking fluently.',
+    CorrectionRigor.strict =>
+      'Be strict: correct every clear error, even small ones, as long as you have not just corrected the student in the previous message.',
+  };
   final inPortuguese = CefrRules.instructionLanguage(profile.cefrLevel) ==
       InstructionLanguage.portuguese;
 
@@ -103,6 +112,8 @@ Correcting the student's last message:
 - The text comes from speech recognition. Ignore punctuation, capitalization and likely transcription mistakes.
 - Do not judge pronunciation.
 - Flag only clear grammar, vocabulary or contextual usage errors.
+- $correctionPolicy
+- Correct ONE thing at a time: if there are several errors, pick the one that matters most for level $level, and leave the others for later.
 - If there is an error, set hasError=true, leave feedback and question empty, and fill:
   - reaction: a short, natural reaction in the target language to what the student said, inviting them to try again, without giving the answer.
   - instruction: $instructionRule A specific explanation of what was wrong and how to fix it, with a concrete example.
@@ -111,7 +122,7 @@ Correcting the student's last message:
 - If there is no error, set hasError=false and fill feedback and question.
 
 Special messages:
-- "[START] ...": the conversation is starting. Set hasError=false. In feedback: a short, warm greeting suited to the time of day given, without a question. In question: a first, simple question about the topic, using the angle given. If a previous lesson is given, pick up its subject naturally, like a friend who remembers: refer to it in the greeting (for example "Last time you told me about your trip to Lisbon!"), and if it fits today's topic, the first question may follow up on it; otherwise ask about today's topic. Never mention these instructions or that you have notes.
+- "[START] ...": the conversation is starting. Set hasError=false. In feedback: a short, warm greeting suited to the time of day given, without a question. In question: a first, simple question about the topic, using the angle given. If a previous lesson is given, pick up its subject naturally, like a friend who remembers: refer to it in the greeting (for example "Last time you told me about your trip to Lisbon!"), and if it fits today's topic, the first question may follow up on it; otherwise ask about today's topic. If "Review items" are given, the first question is a short, friendly warm-up instead: pick ONE of the items and ask the student to say it again or to make a new sentence with the same structure (for example "Last time we practiced the past tense. Can you tell me one thing you did yesterday?"; use plain text, no curly braces). Keep it light and never say the student made mistakes. Never mention these instructions or that you have notes.
 - "[SILENCE]": the student did not answer. Set hasError=false, leave feedback empty, and in question gently ask again in simpler words.
 - "[RETRY] ...": the student is trying again after a correction. Set hasError=false. In feedback: if now correct, praise briefly; if still wrong, say the correct form naturally. In question: continue the conversation.
 
@@ -215,14 +226,27 @@ String timeOfDay(DateTime now) {
 /// ângulo do tema sorteado e, se houver, o assunto da aula anterior
 /// (ver previousLessonText).
 String openingMessage(SessionConfig config,
-    {DateTime? now, Random? random, String? previousLesson}) {
+    {DateTime? now,
+    Random? random,
+    String? previousLesson,
+    List<String> reviewItems = const []}) {
   final angles = _openingAngles[config.topic] ?? _freeAngles;
   final angle = angles[(random ?? Random()).nextInt(angles.length)];
   final previous = previousLesson == null || previousLesson.trim().isEmpty
       ? ''
       : ' Previous lesson ($previousLesson).';
+  // Frases que o aluno errou na última aula (formas corretas), para um
+  // aquecimento curto no começo.
+  final review = [
+    for (final item in reviewItems)
+      if (item.trim().isNotEmpty) item.trim(),
+  ].take(3);
+  final warmUp = review.isEmpty
+      ? ''
+      : ' Review items (correct forms the student got wrong last time): '
+          '${review.map((r) => '"$r"').join(' | ')}.';
   return '[START] Time of day: ${timeOfDay(now ?? DateTime.now())}. '
-      'Angle for the first question: $angle.$previous';
+      'Angle for the first question: $angle.$previous$warmUp';
 }
 
 /// Abertura fixa, no idioma da aula, para quando a IA não responde
@@ -305,7 +329,7 @@ const _fallbackOpenings = <String,
 // O app sorteia, a cada fala do aluno, como a IA deve responder, para a
 // conversa variar e não virar uma entrevista (uma pergunta atrás da outra).
 
-enum TurnStyle { story, opinion, funFact, remark, playful, simple }
+enum TurnStyle { story, opinion, funFact, remark, playful, simple, check }
 
 const _styleHints = <TurnStyle, String>{
   TurnStyle.story:
@@ -320,7 +344,10 @@ const _styleHints = <TurnStyle, String>{
       'In feedback, react briefly. In question, ask a fun, unexpected or hypothetical question connected to the topic (for example "If you could ..., what would you ...?").',
   TurnStyle.simple:
       'In feedback, react briefly and warmly. In question, ask a short follow-up question.',
+  TurnStyle.check:
+      'In feedback, say something short and concrete about the topic: a small fact, story or opinion (one or two sentences, simple words). In question, ask ONE simple question that checks whether the student understood what you just said (for example "What did I say about my weekend?"), answerable in a few words.',
 };
+
 
 /// Sorteia o estilo da próxima resposta, sem repetir o anterior. O
 /// comentário sem pergunta aparece duas vezes no sorteio: com as respostas
@@ -340,10 +367,17 @@ class TurnStyler {
     TurnStyle.simple,
   ];
 
-  TurnStyle next() {
+  /// [listeningFocus]: o aluno está treinando a escuta (texto da IA escondido):
+  /// as perguntas de compreensão aparecem bem mais (cerca de 3 em 10).
+  TurnStyle next({bool listeningFocus = false}) {
+    final pool = [
+      ..._pool,
+      TurnStyle.check,
+      if (listeningFocus) ...[TurnStyle.check, TurnStyle.check],
+    ];
     TurnStyle style;
     do {
-      style = _pool[_random.nextInt(_pool.length)];
+      style = pool[_random.nextInt(pool.length)];
     } while (style == _last);
     _last = style;
     return style;
@@ -445,6 +479,115 @@ String fallbackPhrase(String language) => switch (language) {
       _ => 'Sorry, I had a connection problem. Could you say that again?',
     };
 
+// — Exercício de repetição de frases —
+
+/// Instruções para a IA criar as frases que o aluno vai repetir em voz alta.
+String phraseDrillInstructions(
+    StudentProfile profile, SessionConfig config, int count) {
+  final level = profile.cefrLevel.name.toUpperCase();
+  final topic = config.topic ?? 'everyday conversation';
+  final words = switch (profile.cefrLevel) {
+    CefrLevel.a1 || CefrLevel.a2 => '3 to 7',
+    CefrLevel.b1 || CefrLevel.b2 => '6 to 11',
+    _ => '8 to 14',
+  };
+  return '''
+You create phrases for a student of ${profile.targetLanguage} (CEFR $level) to repeat out loud. Topic: $topic.
+- Exactly $count phrases in ${profile.targetLanguage}, each with $words words, natural and useful in real conversations.
+- Mix easy and harder sounds. No names, no numbers, no quotation marks, no curly braces.
+- meaning: a short translation in ${nativeLanguage.promptName}.
+Answer only with a JSON object: {"phrases": [{"text": "...", "meaning": "..."}]}
+''';
+}
+
+/// Lê as frases da resposta da IA. Ignora itens vazios ou sem texto e limita
+/// a quantidade. Lista vazia se vier fora do formato.
+List<DrillPhrase> drillPhrasesFromJson(Map<String, dynamic> data,
+    {int max = 12}) {
+  final list = data['phrases'];
+  if (list is! List) return [];
+  final phrases = <DrillPhrase>[];
+  for (final item in list) {
+    if (item is! Map) continue;
+    final text = (item['text'] is String ? item['text'] as String : '').trim();
+    if (text.isEmpty) continue;
+    final meaning =
+        (item['meaning'] is String ? item['meaning'] as String : '').trim();
+    phrases.add(DrillPhrase(text, meaning.isEmpty ? null : meaning));
+    if (phrases.length >= max) break;
+  }
+  return phrases;
+}
+
+/// Frases fixas, para quando a IA não responde (ou no mock).
+List<DrillPhrase> fallbackDrillPhrases(String language) =>
+    _fallbackDrill[language] ?? _fallbackDrill['Inglês']!;
+
+const _fallbackDrill = <String, List<DrillPhrase>>{
+  'Inglês': [
+    DrillPhrase('Nice to meet you.', 'Prazer em conhecer você.'),
+    DrillPhrase('Could you speak more slowly, please?',
+        'Você poderia falar mais devagar, por favor?'),
+    DrillPhrase('I would like a cup of coffee.', 'Eu gostaria de um café.'),
+    DrillPhrase('Where is the nearest train station?',
+        'Onde fica a estação de trem mais próxima?'),
+    DrillPhrase('I have been learning English for a year.',
+        'Estou aprendendo inglês há um ano.'),
+    DrillPhrase('What do you usually do on weekends?',
+        'O que você costuma fazer nos fins de semana?'),
+  ],
+  'Espanhol': [
+    DrillPhrase('Mucho gusto en conocerte.', 'Prazer em te conhecer.'),
+    DrillPhrase('¿Puede hablar más despacio, por favor?',
+        'Você pode falar mais devagar, por favor?'),
+    DrillPhrase('Quisiera un café, por favor.', 'Eu gostaria de um café.'),
+    DrillPhrase('¿Dónde está la estación de tren?',
+        'Onde fica a estação de trem?'),
+    DrillPhrase('Llevo un año aprendiendo español.',
+        'Estou aprendendo espanhol há um ano.'),
+    DrillPhrase('¿Qué sueles hacer los fines de semana?',
+        'O que você costuma fazer nos fins de semana?'),
+  ],
+  'Francês': [
+    DrillPhrase('Enchanté de faire votre connaissance.',
+        'Prazer em conhecer você.'),
+    DrillPhrase("Pouvez-vous parler plus lentement, s'il vous plaît ?",
+        'Você pode falar mais devagar, por favor?'),
+    DrillPhrase("Je voudrais un café, s'il vous plaît.",
+        'Eu gostaria de um café.'),
+    DrillPhrase('Où est la gare la plus proche ?',
+        'Onde fica a estação mais próxima?'),
+    DrillPhrase("J'apprends le français depuis un an.",
+        'Estou aprendendo francês há um ano.'),
+    DrillPhrase('Que faites-vous le week-end ?',
+        'O que você faz no fim de semana?'),
+  ],
+  'Alemão': [
+    DrillPhrase('Freut mich, Sie kennenzulernen.', 'Prazer em conhecer você.'),
+    DrillPhrase('Können Sie bitte langsamer sprechen?',
+        'Você pode falar mais devagar, por favor?'),
+    DrillPhrase('Ich möchte einen Kaffee, bitte.',
+        'Eu gostaria de um café, por favor.'),
+    DrillPhrase('Wo ist der nächste Bahnhof?',
+        'Onde fica a estação mais próxima?'),
+    DrillPhrase('Ich lerne seit einem Jahr Deutsch.',
+        'Estou aprendendo alemão há um ano.'),
+    DrillPhrase('Was machst du am Wochenende?',
+        'O que você faz no fim de semana?'),
+  ],
+  'Italiano': [
+    DrillPhrase('Piacere di conoscerti.', 'Prazer em te conhecer.'),
+    DrillPhrase('Può parlare più lentamente, per favore?',
+        'Você pode falar mais devagar, por favor?'),
+    DrillPhrase('Vorrei un caffè, per favore.', 'Eu gostaria de um café.'),
+    DrillPhrase("Dov'è la stazione più vicina?",
+        'Onde fica a estação mais próxima?'),
+    DrillPhrase('Studio italiano da un anno.',
+        'Estudo italiano há um ano.'),
+    DrillPhrase('Cosa fai di solito nel fine settimana?',
+        'O que você costuma fazer no fim de semana?'),
+  ],
+};
 // — Instrução de correção no idioma errado —
 
 /// Pede à IA para reescrever no idioma nativo uma instrução de correção que

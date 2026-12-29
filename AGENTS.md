@@ -103,13 +103,16 @@ fica só na aula.
   `neural_tts_service.dart` + `neural_tts_engine_*.dart` + `neural_voices.dart` (vozes),
   `device_tts_service.dart`, `web_speech*.dart`, `speech_segments.dart`,
   `voice_commands.dart`, `voice_level.dart`, `lesson_keep_alive.dart`.
-- `core/storage/` — `memory_store.dart`, `settings_controller.dart`.
+- `core/storage/` — `memory_store.dart` (memória, nota da aula, frases para revisar),
+  `progress_store.dart` (histórico de aulas), `settings_controller.dart`.
 - `domain/` — modelos (`app_settings`, `session_config`, níveis CEFR), `session/`
   (`lesson_summary.dart`, `session_state*.dart`).
 - `features/conversation/` — `conversation_screen.dart` (a aula inteira: ciclo de fala,
   correção, intervalo, pausa), `chat_widgets.dart` (visual da aula).
   `driving_conversation_screen.dart` é um protótipo antigo do modo carro (só no teste).
-- `features/home/`, `features/settings/`, `features/common/` — telas e componentes.
+- `features/home/` (tela inicial, `progress_card.dart`), `features/settings/`,
+  `features/drill/` (exercício de repetir frases), `features/common/` (`app_screen.dart`,
+  botões, marca) — telas e componentes.
 - `test/` — testes. `tool/` — ferramentas de prévia e de ícone (não são testes normais).
 
 ## Como rodar e verificar (PowerShell, Windows)
@@ -126,7 +129,7 @@ No tablet: `flutter run --release -d 4AK08N29U --dart-define=GROQ_API_KEY=$env:G
 Verificação padrão antes de entregar:
 ```powershell
 flutter analyze lib test tool   # só avisos de 'material.dart' obsoleto são aceitáveis
-flutter test                    # 113 testes passando no último estado conhecido
+flutter test                    # 151 testes passando no último estado conhecido
 flutter build web --debug
 flutter build apk --release --split-per-abi --target-platform android-arm64
 ```
@@ -158,38 +161,58 @@ flutter test tool/chat_preview_test.dart
 
 ## Estado atual
 
-Tudo está no GitHub (último commit: `bedbffc`): Whisper, comandos de voz, modo intervalado,
+Tudo até o commit `a9dc2ee` está no GitHub: Whisper, comandos de voz, modo intervalado,
 memória e resumo da aula, vozes naturais, conversa com estilos e sem repetição, padrão
 visual, tela inicial, aula estilo mensageiro, organismo e contorno, ícone do app, pulso
-com o volume da voz e o serviço em primeiro plano da aula (tela bloqueada).
+com o volume da voz, serviço em primeiro plano da aula (tela bloqueada) e modo só áudio.
 
-**Compila e passa nos testes (113), mas o dono ainda não testou no tablet:** o ícone novo,
-o círculo pulsando com a voz, a aula com a tela bloqueada e o consumo de bateria. A
-primeira coisa a saber na próxima sessão é o resultado desses testes.
-## Plano de treino de fala e escuta (em andamento)
+**Feito depois, ainda SEM commit (compila e passa nos 151 testes; o dono não testou):**
+números de progresso na tela inicial, layout em duas colunas para telas largas, aquecimento
+com os erros da aula anterior, exercício "Repetir frases" com nota de clareza, perguntas de
+compreensão (mais frequentes no modo só áudio) e rigor das correções.
 
-Avaliação feita com o dono: o app é bom em volume de fala e correção de gramática; é fraco
-em pronúncia, escuta, revisão dos erros e medida de progresso. Passos combinados, na ordem:
+**Nada disto foi visto rodando no aparelho.** A primeira coisa a saber na próxima sessão é o
+resultado dos testes do dono no tablet: ícone novo, círculo pulsando com a voz, aula com a
+tela bloqueada, consumo de bateria, exercício de repetir frases e telas largas.
+## Plano de treino de fala e escuta
 
-1. ~~Modo só áudio~~ — **feito, sem commit.** `AppSettings.hideAiText`; `ChatBubble(hidden)`
-   mostra "Toque para ver o texto" nas falas da IA no idioma da aula (ajuda, correção e
-   resumo continuam visíveis). Botão de orelha no cabeçalho da aula e opção nas
-   Configurações ("Escuta"). Ainda falta o dono testar no tablet.
-2. **Aquecimento com os erros da aula anterior** — guardar as correções da última aula e
-   começar a próxima com um exercício curto sobre elas (`memory_store.dart` + abertura).
-3. **Números de progresso na tela inicial** — minutos falados na semana, aulas, palavras
-   novas, guardados no aparelho (usar `LessonSummary`).
-4. **Repetir frases com nota de pronúncia** — a IA diz uma frase, o aluno repete, o app
-   compara o que o Whisper entendeu com a frase (indicador aproximado, não avaliação real).
-5. **Perguntas de compreensão** de vez em quando (combina com o modo só áudio).
-6. **Correção mais esperta** — uma por vez, priorizar erros recorrentes, opção de rigor.
-7. **Ritmo da conversa** — cortar espera; precisa dos tempos do debug (Whisper, IA, voz).
+Avaliação feita com o dono: o app é bom em volume de fala e correção de gramática; era fraco
+em pronúncia, escuta, revisão dos erros e medida de progresso. O que foi feito:
+
+1. ~~Modo só áudio~~ — feito e no GitHub. `AppSettings.hideAiText`; `ChatBubble(hidden)`
+   mostra "Toque para ver o texto" nas falas da IA (ajuda, correção e resumo continuam
+   visíveis). Botão de orelha no cabeçalho da aula e opção nas Configurações ("Escuta").
+2. ~~Números de progresso~~ — `core/storage/progress_store.dart` guarda cada aula
+   (data, segundos, falas, correções, palavras; até 400). `features/home/progress_card.dart`
+   mostra "Sua semana" (minutos, aulas, palavras novas, dias seguidos) depois da primeira
+   aula. Gravado em `_recordProgress()` (conversation e drill), inclusive ao sair sem encerrar.
+3. ~~Layout para telas largas~~ — `Layout.wideBreakpoint` = 900 (`app_screen.dart`). `AppScreen`
+   tem `children` + `sideChildren`: em tela larga, duas colunas (título, principal e botão à
+   esquerda; secundário à direita); em tela estreita, uma coluna. A aula (`ChatLayout`) põe o
+   círculo grande e os botões num painel ao lado. O celular em pé não mudou.
+4. ~~Aquecimento com os erros da aula anterior~~ — `MemoryStore.saveReviewItems/
+   loadReviewItems` (até 3 frases, valem 14 dias). `openingMessage(reviewItems:)` e a regra
+   do `[START]` fazem a IA abrir com um exercício leve em vez da primeira pergunta.
+5. ~~Repetir frases com nota de clareza~~ — `features/drill/drill_screen.dart` (rota `/drill`,
+   botão secundário na tela inicial). A IA gera 6 frases do nível (`generatePhrases`, com
+   frases fixas de reserva em `fallbackDrillPhrases`); o aluno repete; `scoreRepetition`
+   (`core/services/pronunciation_score.dart`) compara com o que o Whisper entendeu. **É nota de
+   CLAREZA, não de pronúncia fonética**: o Whisper entende bem sotaques. Nota baixa: repete uma
+   vez, mais devagar. Comandos de voz: "repetir", "próxima" (`VoiceCommand.next`), pausa,
+   encerrar. As frases abaixo de 70 viram os itens de revisão do item 4.
+6. ~~Perguntas de compreensão~~ — `TurnStyle.check`; no modo só áudio, o sorteio passa de
+   ~1 em 8 para ~3 em 10 (`ConversationService.comprehensionFocus`).
+7. ~~Correção mais esperta~~ — `CorrectionRigor` (relaxado, equilibrado, rigoroso) em
+   `AppSettings`/`SessionConfig`, escolhido nas Configurações; a regra enviada à IA muda e a
+   IA corrige UMA coisa por vez.
+8. **Pendente: ritmo da conversa.** Precisa dos tempos do debug no tablet (Whisper, IA, voz)
+   para saber onde está o gargalo. Já feito: espera de fim de fala em 2,5 s, lista de perguntas
+   menor, histórico sem campos vazios.
 
 **Teste do Whisper (feito pelo dono):** ele disse de propósito uma frase errada e a transcrição
 manteve o erro. Ou seja, o Whisper não conserta a fala, e a correção por voz enxerga o que o
 aluno disse. Foi um teste com uma frase; se aparecerem erros sumindo (artigos, preposições),
 revisar.
-
 ## O que falta (ordem sugerida)
 
 1. **Testes do dono no tablet** (ícone, círculo pulsando, aula com a tela bloqueada, bateria).

@@ -12,6 +12,7 @@ enum VoiceCommand {
   resume, // retomar (durante a pausa ou o intervalo)
   end, // encerrar a aula
   repeatInstruction, // ouvir de novo a instrução de correção
+  next, // pular para a próxima frase (exercício de repetição)
 }
 
 // Lições/aulas em inglês, para as traduções prováveis.
@@ -56,7 +57,15 @@ final _phrases = <VoiceCommand, List<String>>{
     'terminar la clase', 'terminemos', 'terminer', 'arreter', 'beenden',
     'aufhoren', 'finire', 'basta', 'fine della lezione',
   ],
-  VoiceCommand.repeatInstruction: [
+  VoiceCommand.next: [
+    'proxima', 'proximo', 'a proxima', 'proxima frase', 'proxima por favor',
+    'pular', 'pula', 'pular essa', 'pular frase', 'passa', 'passar',
+    'next', 'next one', 'next phrase', 'the next one', 'next sentence',
+    'skip', 'skip it', 'skip this', 'skip this one', 'skip that', 'pass',
+    'siguiente', 'la siguiente', 'saltar', 'suivante', 'la suivante',
+    'passer', 'nachste', 'weiter zur nachsten', 'successiva', 'prossima',
+    'prossimo', 'avanti',
+  ],  VoiceCommand.repeatInstruction: [
     'repetir', 'repete', 'repita', 'repete a instrucao', 'repetir a instrucao',
     'repete a explicacao', 'de novo', 'outra vez',
     'repeat', 'repeat it', 'repeat that', 'repeat the explanation',
@@ -74,6 +83,7 @@ String commandLabel(VoiceCommand command) => switch (command) {
       VoiceCommand.resume => 'Continuar a aula',
       VoiceCommand.end => 'Encerrar a aula',
       VoiceCommand.repeatInstruction => 'Repetir a explicação',
+      VoiceCommand.next => 'Próxima frase',
     };
 
 // Palavras de cortesia e muletas ignoradas no começo ou no fim.

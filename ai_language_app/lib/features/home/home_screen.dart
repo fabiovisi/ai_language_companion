@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import '../../app/brand.dart';
 import '../../app/router.dart';
 import '../../core/drive_mode/drive_mode_provider.dart';
+import '../../core/storage/progress_store.dart';
 import '../../core/storage/settings_controller.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/cefr_level_labels.dart';
 import '../common/app_screen.dart';
 import '../common/option_widgets.dart';
 import '../common/primary_button.dart';
+import 'progress_card.dart';
 import '../settings/settings_screen.dart';
 
 /// Saudação conforme a hora do dia.
@@ -79,10 +81,31 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  // Números da semana, para o cartão de progresso (null até carregar).
+  ProgressStats? _stats;
+
   @override
   void initState() {
     super.initState();
     driveModeProvider.check();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    final all = await progressStore.loadAll();
+    if (!mounted) return;
+    setState(() => _stats = ProgressStore.statsFor(all, DateTime.now()));
+  }
+
+  // Exercício de repetição de frases (mesma tela de aula, outro caminho).
+  Future<void> _startDrill() async {
+    final s = appSettings.value;
+    await Navigator.pushNamed(
+      context,
+      AppRouter.drill,
+      arguments: (s.toStudentProfile(), s.toSessionConfig()),
+    );
+    if (mounted) _loadStats();
   }
 
   Future<void> _startSession() async {
@@ -94,11 +117,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final route = driveModeProvider.isDriving
         ? AppRouter.drivingConversation
         : AppRouter.conversation;
-    Navigator.pushNamed(
+    await Navigator.pushNamed(
       context,
       route,
       arguments: (s.toStudentProfile(), s.toSessionConfig()),
     );
+    // Voltou da aula: atualiza os números.
+    if (mounted) _loadStats();
   }
 
   void _openSettings() => Navigator.pushNamed(context, AppRouter.settings);
@@ -113,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
       valueListenable: appSettings,
       builder: (context, s, _) {
         final selected = s.topic ?? freeTopicName;
+        final stats = _stats;
         return AppScreen(
           caption: greetingFor(DateTime.now()),
           title: 'Vamos conversar?',
@@ -126,11 +152,24 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: _openSettings,
             ),
           ],
-          bottom: PrimaryButton(
-            label: 'Começar a conversar',
-            icon: Icons.mic_rounded,
-            onPressed: _startSession,
+          bottom: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrimaryButton(
+                label: 'Começar a conversar',
+                icon: Icons.mic_rounded,
+                onPressed: _startSession,
+              ),
+              const SizedBox(height: Space.s),
+              SecondaryButton(
+                label: 'Repetir frases',
+                icon: Icons.record_voice_over_rounded,
+                onPressed: _startDrill,
+              ),
+            ],
           ),
+          // Principal: a prática de agora e o progresso.
+          // ignore: sort_child_properties_last
           children: [
             _PracticeCard(
               title: '${s.targetLanguage} · ${s.cefrLevel.label}',
@@ -139,12 +178,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   ' · ${SettingsScreen.paceLabel(s.mode, s.intervalSeconds).toLowerCase()}',
               onTap: _openSettings,
             ),
-            const SizedBox(height: Space.xl),
+            if (stats != null && stats.hasHistory) ...[
+              const SizedBox(height: Space.m),
+              ProgressCard(stats: stats),
+            ],
+          ],
+          // Secundário (coluna da direita em telas largas): os temas.
+          sideChildren: [
+            const SizedBox(height: Space.s),
             const SectionLabel('Sobre o que conversar?'),
             LayoutBuilder(
               builder: (context, c) {
                 const gap = Space.m;
-                final w = (c.maxWidth - gap) / 2;
+                // 2 colunas no celular; mais, se houver largura.
+                final columns = (c.maxWidth / 220).floor().clamp(2, 4);
+                final w = (c.maxWidth - gap * (columns - 1)) / columns;
                 return Wrap(
                   spacing: gap,
                   runSpacing: gap,
@@ -152,8 +200,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     for (final t in homeTopics)
                       SizedBox(
                         width: w,
-                        // Mesma altura nos dois lados; mais baixa quando os
-                        // nomes cabem em uma linha.
+                        // Mesma altura em todos; mais baixa quando os nomes
+                        // cabem em uma linha.
                         height: w > 240 ? 112 : 132,
                         child: _TopicCard(
                           topic: t,

@@ -54,6 +54,13 @@ abstract class LlmDebugInfo {
   String? get lastError;     // motivo da última falha; null se não houve
 }
 
+/// Uma frase do exercício de repetição: o texto no idioma da aula e, se
+/// houver, o significado no idioma nativo.
+class DrillPhrase {
+  final String text;
+  final String? meaning;
+  const DrillPhrase(this.text, [this.meaning]);
+}
 abstract class ConversationService {
   // Interface abstrata para o motor conversacional/LLM (AC-03).
   // Regra para distribuição: chaves de API ficam no backend (PR-04).
@@ -63,6 +70,11 @@ abstract class ConversationService {
   /// da IA. Null: sem memória.
   String? get memory;
   set memory(String? value);
+
+  /// O aluno está treinando a escuta (texto da IA escondido): a IA faz mais
+  /// perguntas para checar se ele entendeu o que ela disse.
+  bool get comprehensionFocus;
+  set comprehensionFocus(bool value);
 
   /// Atualiza a memória com as últimas trocas da conversa. [lessonNote]: o
   /// assunto desta aula até agora. Devolve a nova memória e a nova nota da
@@ -77,13 +89,23 @@ abstract class ConversationService {
   /// idioma, mantendo as palavras entre chaves. Null se não for possível.
   Future<String?> rewriteInstruction(String instruction);
 
+  /// Frases curtas, do nível e do tema da aula, para o aluno repetir em voz alta.
+  /// Se a IA não responder, devolve frases fixas no idioma da aula.
+  Future<List<DrillPhrase>> generatePhrases({
+    required StudentProfile profile,
+    required SessionConfig config,
+    int count = 6,
+  });
+
   /// Abertura da conversa: saudação (text) e primeira pergunta (followUp),
   /// no idioma, tema e nível da aula. [previousLesson]: o assunto da aula
-  /// anterior, para retomar (ver previousLessonText).
+  /// anterior, para retomar (ver previousLessonText). [reviewItems]: frases que o
+  /// aluno errou na última aula, para um aquecimento curto no começo.
   Future<AiTurn> startConversation({
     required StudentProfile profile,
     required SessionConfig config,
     String? previousLesson,
+    List<String> reviewItems = const [],
   });
 
   /// [isRetryAfterCorrection]: o aluno está tentando de novo após uma correção.

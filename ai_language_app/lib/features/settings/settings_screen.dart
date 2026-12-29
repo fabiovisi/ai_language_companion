@@ -166,6 +166,20 @@ class SettingsScreen extends StatelessWidget {
       : 'A IA espera ${intervalLabel(p.seconds)} antes da próxima pergunta. '
             'Diga "continuar" para seguir antes';
 
+  static String rigorLabel(CorrectionRigor r) => switch (r) {
+    CorrectionRigor.relaxed => 'Relaxado',
+    CorrectionRigor.balanced => 'Equilibrado',
+    CorrectionRigor.strict => 'Rigoroso',
+  };
+
+  static String _rigorDescription(CorrectionRigor r) => switch (r) {
+    CorrectionRigor.relaxed =>
+      'Só corrige o que atrapalha o entendimento. Bom para ganhar fluência',
+    CorrectionRigor.balanced =>
+      'Corrige o que importa para o seu nível e deixa passar deslizes pequenos',
+    CorrectionRigor.strict =>
+      'Corrige todo erro claro, um de cada vez. Bom para afinar a gramática',
+  };
   static String speechRateLabel(SpeechRate r) => switch (r) {
     SpeechRate.normal => 'Normal',
     SpeechRate.slow => 'Lenta',
@@ -180,6 +194,7 @@ class SettingsScreen extends StatelessWidget {
         caption: 'Deixe o app do seu jeito',
         title: 'Configurações',
         showBack: true,
+        // ignore: sort_child_properties_last
         children: [
           const SectionLabel('Idioma e nível'),
           ConfigCard(
@@ -249,15 +264,31 @@ class SettingsScreen extends StatelessWidget {
                   appSettings.update((c) => c.copyWith(speechRate: r)),
             ),
           ),
+          ConfigCard(
+            icon: Icons.rule_rounded,
+            title: rigorLabel(s.rigor),
+            subtitle: 'Rigor das correções',
+            onTap: () => showOptionsSheet<CorrectionRigor>(
+              context: context,
+              title: 'Rigor das correções',
+              options: CorrectionRigor.values,
+              selected: s.rigor,
+              label: rigorLabel,
+              description: _rigorDescription,
+              onSelect: (r) => appSettings.update((c) => c.copyWith(rigor: r)),
+            ),
+          ),
           const SectionLabel('Escuta'),
           _SwitchCard(
             title: 'Esconder o texto da IA',
-            subtitle:
-                'Treine a compreensão só ouvindo. Toque no balão para ver o texto.',
+            subtitle: 'Treine a compreensão só ouvindo. Toque no balão para ver o texto.',
             value: s.hideAiText,
             onChanged: (v) =>
                 appSettings.update((c) => c.copyWith(hideAiText: v)),
           ),
+        ],
+        // Secundário (coluna da direita em telas largas).
+        sideChildren: [
           if (!kIsWeb) ...[
             const SectionLabel('Vozes naturais'),
             const VoicesSection(),

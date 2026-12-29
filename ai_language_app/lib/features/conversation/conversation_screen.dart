@@ -12,6 +12,7 @@ import '../../domain/session/session_state_manager.dart';
 import '../../core/debug/debug_settings.dart';
 import '../../core/permissions/permission_handler.dart';
 import '../../core/storage/memory_store.dart';
+import '../../core/storage/progress_store.dart';
 import '../../core/storage/settings_controller.dart';
 import '../../core/services/device_stt_service.dart';
 import '../../core/services/whisper_stt_service.dart';
@@ -124,6 +125,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // Resumo da aula: o que aconteceu, para mostrar e falar no fim.
   final _tracker = LessonTracker();
   bool _ending = false; // encerramento em andamento (resumo e despedida)
+  bool _progressRecorded = false; // a aula já entrou no histórico
 
   // Conversa na tela, no formato de mensageiro.
   final _messages = <ChatMessage>[];
@@ -181,6 +183,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // A tela não apaga nem bloqueia durante a aula (só voz, sem toques).
     unawaited(WakelockPlus.enable().catchError((_) {}));
     _sessionManager.addListener(_onStateChanged);
+    // Treinando a escuta (texto escondido): a IA faz mais perguntas de
+    // compreensão.
+    _applyListeningFocus();
+    appSettings.addListener(_applyListeningFocus);
     _prepare();
   }
 
@@ -279,6 +285,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
+  void _applyListeningFocus() {
+    _conversation.comprehensionFocus = appSettings.value.hideAiText;
+  }
+
   // Botões da notificação da aula (tela bloqueada ou app em segundo plano).
   void _onNotificationCommand(LessonNotificationCommand command) {
     if (!mounted) return;
@@ -339,15 +349,22 @@ class _ConversationScreenState extends State<ConversationScreen> {
         // Assunto da aula anterior (até 14 dias), para a saudação retomar.
         final last = await studentMemory.loadLastLesson(_language);
         final previousLesson = previousLessonText(last?.note, last?.date);
-        _openingStatus = previousLesson == null
-            ? 'sem aula anterior para retomar'
-            : 'retomando ($previousLesson)';
+        // Frases que o aluno errou na última aula: aquecimento no começo.
+        final reviewItems = await studentMemory.loadReviewItems(_language);
+        _openingStatus =
+            (previousLesson == null
+                ? 'sem aula anterior para retomar'
+                : 'retomando ($previousLesson)') +
+            (reviewItems.isEmpty
+                ? ''
+                : ' · aquecimento com ${reviewItems.length} frase(s)');
         _tracker.start(DateTime.now()); // início da aula, para o resumo
         if (_shouldStop()) break;
         final opening = await _conversation.startConversation(
           profile: _profile ?? _defaultProfile,
           config: _config ?? _defaultConfig,
           previousLesson: previousLesson,
+          reviewItems: reviewItems,
         );
         if (_shouldStop()) break;
         _lastAiText = opening.text;
@@ -604,11 +621,43 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   // Encerra a aula (por voz ou pelo botão): mostra e fala o resumo, despede-se
   // no idioma da aula e volta para a tela principal.
+  // Guarda a aula no histórico de progresso (uma vez; aulas sem fala não
+  // contam). Chamado ao encerrar e também ao sair sem encerrar.
+  void _recordProgress() {
+    if (_progressRecorded) return;
+    _progressRecorded = true;
+    final now = DateTime.now();
+    final summary = _tracker.summary(now);
+    if (summary.isEmpty) return;
+    // Frases para o aquecimento da próxima aula. Uma aula com poucas falas e
+    // sem correções não apaga as da aula anterior (quase não houve conversa).
+    if (summary.corrections.isNotEmpty) {
+      unawaited(
+        studentMemory.saveReviewItems(_language, summary.corrections, date: now),
+      );
+    } else if (summary.answers >= 3) {
+      unawaited(studentMemory.saveReviewItems(_language, const []));
+    }
+    unawaited(
+      progressStore.record(
+        LessonRecord(
+          date: now,
+          seconds: summary.duration.inSeconds,
+          answers: summary.answers,
+          corrections: _tracker.correctionCount,
+          words: _tracker.wordCount,
+          language: _language,
+        ),
+      ),
+    );
+  }
+
   Future<void> _endSession() async {
     if (_ending) return;
     _ending = true;
     _clearHelpCard();
     _inCorrection = false;
+    _recordProgress();
     final summary = _tracker.summary(DateTime.now());
     if (!summary.isEmpty) {
       _addMessage(ChatMessage(ChatKind.summary, '', summary: summary));
@@ -1076,6 +1125,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // Saiu sem encerrar (ex.: botão voltar): guarda o que falta na memória.
     // Usa só o serviço e o armazenamento, não a tela.
     unawaited(_refreshMemory());
+    _recordProgress(); // saiu sem encerrar: a aula conta do mesmo jeito
+    appSettings.removeListener(_applyListeningFocus);
     unawaited(_keepAlive.stop()); // tira a notificação da aula
     _sessionManager.removeListener(_onStateChanged);
     _sessionManager.dispose();

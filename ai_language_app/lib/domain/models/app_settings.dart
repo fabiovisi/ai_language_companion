@@ -13,6 +13,9 @@ class AppSettings {
   /// Modo só áudio: o texto da fala da IA fica escondido (toque para ver).
   final bool hideAiText;
 
+  /// Quanto a IA corrige (relaxado, equilibrado ou rigoroso).
+  final CorrectionRigor rigor;
+
   const AppSettings({
     this.targetLanguage = 'Inglês',
     this.cefrLevel = CefrLevel.a2,
@@ -22,6 +25,7 @@ class AppSettings {
     this.speechRate = SpeechRate.normal,
     this.showDebugInfo = false,
     this.hideAiText = false,
+    this.rigor = CorrectionRigor.balanced,
   });
 
   AppSettings copyWith({
@@ -33,6 +37,7 @@ class AppSettings {
     SpeechRate? speechRate,
     bool? showDebugInfo,
     bool? hideAiText,
+    CorrectionRigor? rigor,
   }) =>
       AppSettings(
         targetLanguage: targetLanguage ?? this.targetLanguage,
@@ -43,6 +48,7 @@ class AppSettings {
         speechRate: speechRate ?? this.speechRate,
         showDebugInfo: showDebugInfo ?? this.showDebugInfo,
         hideAiText: hideAiText ?? this.hideAiText,
+        rigor: rigor ?? this.rigor,
       );
 
   Map<String, dynamic> toJson() => {
@@ -54,6 +60,7 @@ class AppSettings {
         'speechRate': speechRate.name,
         'showDebugInfo': showDebugInfo,
         'hideAiText': hideAiText,
+        'rigor': rigor.name,
       };
 
   /// Lê o que foi guardado. Valores ausentes ou desconhecidos (ex.: de uma
@@ -77,6 +84,7 @@ class AppSettings {
       speechRate: byName(SpeechRate.values, json['speechRate'], d.speechRate),
       showDebugInfo: json['showDebugInfo'] == true,
       hideAiText: json['hideAiText'] == true,
+      rigor: byName(CorrectionRigor.values, json['rigor'], d.rigor),
     );
   }
 
@@ -85,6 +93,7 @@ class AppSettings {
         mode: mode,
         speechRate: speechRate,
         spacedInterval: Duration(seconds: intervalSeconds),
+        rigor: rigor,
       );
 
   StudentProfile toStudentProfile() => StudentProfile(

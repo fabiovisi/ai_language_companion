@@ -40,15 +40,66 @@ class PrimaryButton extends StatelessWidget {
                   Icon(icon, color: Colors.white, size: 24),
                   const SizedBox(width: Space.s),
                 ],
-                Text(label,
-                    style: const TextStyle(
-                        fontFamily: Brand.font,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
+                // Encolhe o texto se faltar largura (fonte grande do aparelho).
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label,
+                        style: const TextStyle(
+                            fontFamily: Brand.font,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)),
+                  ),
+                ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Botão secundário: contorno fino, para ações que não são a principal.
+class SecondaryButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+
+  const SecondaryButton(
+      {super.key, required this.label, this.icon, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 50,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.text,
+          side: const BorderSide(color: AppColors.border, width: 1.5),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.pill)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 20, color: AppColors.primary),
+              const SizedBox(width: Space.s),
+            ],
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label,
+                    style: const TextStyle(
+                        fontFamily: Brand.font,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
+              ),
+            ),
+          ],
         ),
       ),
     );

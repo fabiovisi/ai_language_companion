@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 
 import '../../app/brand.dart';
 import '../../core/services/speech_segments.dart';
+import '../common/app_screen.dart' show Layout;
 import '../../domain/session/lesson_summary.dart';
 import '../../domain/session/session_state.dart';
 
@@ -62,6 +63,7 @@ enum ChatKind {
   user, // fala do aluno
   command, // fala do aluno que foi um comando (texto em português)
   system, // aviso do app (ex.: aula pausada)
+  result, // nota de clareza de uma frase repetida (exercício de repetição)
 }
 
 /// Uma mensagem da conversa.
@@ -71,6 +73,7 @@ class ChatMessage {
   final String? sentence; // ajuda: a frase sobre a qual o aluno perguntou
   final String? hint; // correção: o que fazer agora
   final LessonSummary? summary;
+  final int? score; // nota de clareza (0 a 100), no balão de resultado
 
   const ChatMessage(
     this.kind,
@@ -78,6 +81,7 @@ class ChatMessage {
     this.sentence,
     this.hint,
     this.summary,
+    this.score,
   });
 
   bool get fromUser => kind == ChatKind.user || kind == ChatKind.command;
@@ -160,6 +164,7 @@ class ChatBubble extends StatelessWidget {
       ChatKind.help => (ChatColors.help, 'Ajuda'),
       ChatKind.correction => (ChatColors.correction, 'Correção'),
       ChatKind.summary => (ChatColors.summary, 'Resumo da aula'),
+      ChatKind.result => (scoreColor(m.score ?? 0), 'Clareza'),
       _ => (null, null),
     };
     final user = m.fromUser;
@@ -231,6 +236,8 @@ class ChatBubble extends StatelessWidget {
         );
       case ChatKind.summary:
         return _SummaryContent(summary: m.summary!);
+      case ChatKind.result:
+        return _ResultContent(message: m);
       default:
         return Text(displayText(m.text), style: _bodyStyle);
     }
@@ -436,6 +443,48 @@ class _HelpContent extends StatelessWidget {
           const SizedBox(height: 10),
         ],
         TargetText(message.text, style: _bodyStyle),
+      ],
+    );
+  }
+}
+
+/// Cor da nota de clareza: verde-água (ótimo), âmbar (bom) e laranja (treinar).
+Color scoreColor(int percent) => percent >= 85
+    ? ChatColors.listening
+    : percent >= 60
+        ? ChatColors.processing
+        : ChatColors.correction;
+
+/// Balão da nota de clareza: a nota grande, o comentário e o que treinar.
+class _ResultContent extends StatelessWidget {
+  final ChatMessage message;
+  const _ResultContent({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = message.score ?? 0;
+    final color = scoreColor(percent);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$percent%',
+              style: AppText.display.copyWith(fontSize: 30, color: color),
+            ),
+            const SizedBox(width: Space.m),
+            Flexible(child: Text(message.text, style: _bodyStyle)),
+          ],
+        ),
+        if (message.hint != null) ...[
+          const SizedBox(height: Space.xs),
+          Text(message.hint!, style: AppText.caption),
+        ],
       ],
     );
   }
@@ -1218,95 +1267,33 @@ class ChatLayout extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              // Tablet: a conversa não se espalha pela tela inteira.
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Column(
-                children: [
-                  // Cabeçalho: voltar, idioma, nível e tema.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 16, 8),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Tablet deitado ou monitor: a conversa fica à esquerda e o
+              // círculo da IA com os botões, num painel ao lado.
+              if (Layout.isWide(constraints.maxWidth)) {
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: Layout.wideMaxWidth,
+                    ),
                     child: Row(
                       children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back_rounded,
-                            color: ChatColors.text,
-                          ),
-                          tooltip: 'Voltar',
-                          onPressed: () => Navigator.maybePop(context),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: AppText.title.copyWith(fontSize: 18),
-                              ),
-                              if (subtitle != null)
-                                Text(
-                                  subtitle!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.caption,
-                                ),
-                            ],
-                          ),
-                        ),
-                        ...headerActions,
+                        Expanded(child: _chatColumn(context, controls: false)),
+                        SizedBox(width: 360, child: _sidePanel()),
                       ],
                     ),
                   ),
-                  ?debugPanel,
-                  Expanded(
-                    child:
-                        placeholder ??
-                        // Balões somem aos poucos nas bordas, sem corte seco.
-                        ShaderMask(
-                          blendMode: BlendMode.dstIn,
-                          shaderCallback: (rect) => const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              Colors.black,
-                              Colors.black,
-                              Colors.transparent,
-                            ],
-                            stops: [0.0, 0.04, 0.93, 1.0],
-                          ).createShader(rect),
-                          child: _ChatList(
-                            messages: messages,
-                            activity: activity,
-                            controller: controller,
-                            hideAiText: hideAiText,
-                          ),
-                        ),
-                  ),
-                  StatusPill(text: note, color: color),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        leftButton,
-                        AiOrb(
-                          color: color,
-                          energy: motion.energy,
-                          pulse: motion.pulse,
-                          level: level,
-                          progress: progress,
-                          onTap: onOrbTap,
-                        ),
-                        rightButton,
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                );
+              }
+              // Celular ou tablet em pé: uma coluna, com os controles embaixo.
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: _chatColumn(context, controls: true),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1323,6 +1310,113 @@ class ChatLayout extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _orb({double size = 68}) => AiOrb(
+    color: color,
+    energy: motion.energy,
+    pulse: motion.pulse,
+    level: level,
+    progress: progress,
+    size: size,
+    onTap: onOrbTap,
+  );
+
+  // Cabeçalho, conversa e aviso; com [controls], também a barra de baixo.
+  Widget _chatColumn(BuildContext context, {required bool controls}) {
+    return Column(
+      children: [
+        // Cabeçalho: voltar, idioma, nível e tema.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 16, 8),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: ChatColors.text,
+                ),
+                tooltip: 'Voltar',
+                onPressed: () => Navigator.maybePop(context),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppText.title.copyWith(fontSize: 18)),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption,
+                      ),
+                  ],
+                ),
+              ),
+              ...headerActions,
+            ],
+          ),
+        ),
+        ?debugPanel,
+        Expanded(
+          child:
+              placeholder ??
+              // Balões somem aos poucos nas bordas, sem corte seco.
+              ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (rect) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black,
+                    Colors.black,
+                    Colors.transparent,
+                  ],
+                  stops: [0.0, 0.04, 0.93, 1.0],
+                ).createShader(rect),
+                child: _ChatList(
+                  messages: messages,
+                  activity: activity,
+                  controller: controller,
+                  hideAiText: hideAiText,
+                ),
+              ),
+        ),
+        StatusPill(text: note, color: color),
+        if (controls)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [leftButton, _orb(), rightButton],
+            ),
+          ),
+      ],
+    );
+  }
+
+  // Painel lateral (telas largas): o círculo da IA, grande, e os botões.
+  Widget _sidePanel() {
+    return Padding(
+      padding: const EdgeInsets.all(Space.xl),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _orb(size: 128),
+          const SizedBox(height: Space.xl),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              leftButton,
+              const SizedBox(width: Space.xl),
+              rightButton,
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

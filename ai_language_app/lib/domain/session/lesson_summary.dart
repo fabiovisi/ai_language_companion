@@ -85,6 +85,10 @@ class LessonTracker {
 
   void addAnswer() => _answers++;
 
+  /// Totais da aula (o resumo falado mostra só os mais recentes).
+  int get correctionCount => _corrections.length;
+  int get wordCount => _words.length;
+
   /// Forma correta de uma frase corrigida. Se for a mesma de uma já guardada
   /// (mesmo com outra pontuação, maiúsculas ou um acréscimo, como
   /// "Yesterday I went to the park" e "I went to the park"), fica só a mais
