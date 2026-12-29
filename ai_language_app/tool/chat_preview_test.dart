@@ -78,7 +78,8 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
     {required SessionState state,
     ChatActivity activity = ChatActivity.none,
     double? progress,
-    bool end = false}) async {
+    bool end = false,
+    bool hideAi = false}) async {
   // Lista invertida: abre no fim; end=false mostra o início.
   final scroll = ScrollController();
   tester.view.physicalSize = size * 2;
@@ -93,6 +94,16 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
         title: 'Inglês',
         subtitle: 'Básico · Viagem',
         messages: _sample(),
+        hideAiText: hideAi,
+        headerActions: [
+          IconButton(
+            icon: Icon(
+              hideAi ? Icons.hearing_rounded : Icons.subtitles_rounded,
+              color: hideAi ? ChatColors.listening : ChatColors.muted,
+            ),
+            onPressed: () {},
+          ),
+        ],
         controller: scroll,
         color: stateColor(state),
         activity: activity,
@@ -292,6 +303,10 @@ void main() {
         state: SessionState.listening, activity: ChatActivity.userSpeaking, end: true);
     await _shot(tester, 'celular_falando', const Size(400, 860),
         state: SessionState.aiSpeaking, end: true);
+    await _shot(tester, 'celular_so_audio', const Size(400, 860),
+        state: SessionState.listening,
+        activity: ChatActivity.userSpeaking,
+        hideAi: true);
     await _shot(tester, 'celular_pausado', const Size(400, 860),
         state: SessionState.paused, end: true);
     await _shot(tester, 'tablet_intervalo', const Size(800, 1200),

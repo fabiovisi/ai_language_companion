@@ -51,6 +51,18 @@ void main() {
     expect(showDebugInfo.value, isTrue);
   });
 
+  test('modo só áudio: começa desligado e a escolha é guardada', () async {
+    final store = _MemoryStore();
+    final controller = SettingsController(store);
+    await controller.load();
+    expect(controller.value.hideAiText, isFalse);
+    await controller.update((s) => s.copyWith(hideAiText: true));
+    final reopened = SettingsController(store);
+    await reopened.load();
+    expect(reopened.value.hideAiText, isTrue);
+    await reopened.update((s) => s.copyWith(hideAiText: false));
+    expect(reopened.value.hideAiText, isFalse);
+  });
   test('modo intervalado: guarda o intervalo e passa para a sessão', () async {
     final store = _MemoryStore();
     await SettingsController(store).update((s) =>

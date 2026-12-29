@@ -97,6 +97,39 @@ void main() {
     expect(find.text('Mensagem nova'), findsOneWidget);
   });
 
+  testWidgets('modo só áudio: a fala da IA fica escondida até tocar', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const messages = [
+      ChatMessage(ChatKind.ai, 'Where did you learn to surf?'),
+      ChatMessage(ChatKind.user, 'In Florianópolis.'),
+      ChatMessage(ChatKind.help, 'A palavra {surf} significa "surfar".'),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      home: ChatLayout(
+        title: 'Inglês',
+        messages: messages,
+        color: ChatColors.listening,
+        hideAiText: true,
+        leftButton: const SizedBox(),
+        rightButton: const SizedBox(),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    // A fala da IA no idioma da aula fica escondida...
+    expect(find.text('Where did you learn to surf?'), findsNothing);
+    expect(find.text('Toque para ver o texto'), findsOneWidget);
+    // ...mas a sua fala e a ajuda em português continuam à vista.
+    expect(find.text('In Florianópolis.'), findsOneWidget);
+    expect(find.textContaining('significa'), findsOneWidget);
+
+    await tester.tap(find.text('Toque para ver o texto'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Where did you learn to surf?'), findsOneWidget);
+    expect(find.text('Toque para ver o texto'), findsNothing);
+  });
+
   test('cor por estado', () {
     expect(stateColor(SessionState.listening), ChatColors.listening);
     expect(stateColor(SessionState.aiSpeaking), ChatColors.speaking);

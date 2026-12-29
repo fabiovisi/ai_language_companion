@@ -249,6 +249,15 @@ class SettingsScreen extends StatelessWidget {
                   appSettings.update((c) => c.copyWith(speechRate: r)),
             ),
           ),
+          const SectionLabel('Escuta'),
+          _SwitchCard(
+            title: 'Esconder o texto da IA',
+            subtitle:
+                'Treine a compreensão só ouvindo. Toque no balão para ver o texto.',
+            value: s.hideAiText,
+            onChanged: (v) =>
+                appSettings.update((c) => c.copyWith(hideAiText: v)),
+          ),
           if (!kIsWeb) ...[
             const SectionLabel('Vozes naturais'),
             const VoicesSection(),

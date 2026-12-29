@@ -95,11 +95,50 @@ class ChatBubble extends StatelessWidget {
   final ChatMessage message;
   // Primeira fala de uma sequência do mesmo lado: mais espaço acima.
   final bool spaced;
-  const ChatBubble({super.key, required this.message, this.spaced = true});
+  // Modo só áudio: a fala da IA aparece escondida; tocar mostra o texto.
+  final bool hidden;
+  final VoidCallback? onReveal;
+  const ChatBubble({
+    super.key,
+    required this.message,
+    this.spaced = true,
+    this.hidden = false,
+    this.onReveal,
+  });
 
   @override
   Widget build(BuildContext context) {
     final m = message;
+    if (hidden && m.kind == ChatKind.ai) {
+      return _BubbleFrame(
+        user: false,
+        spaced: spaced,
+        child: InkWell(
+          onTap: onReveal,
+          borderRadius: BorderRadius.circular(Radii.s),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.graphic_eq_rounded,
+                color: ChatColors.muted,
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  'Toque para ver o texto',
+                  style: AppText.body.copyWith(
+                    color: ChatColors.muted,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (m.kind == ChatKind.system) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1019,10 +1058,12 @@ class _ChatList extends StatefulWidget {
   final List<ChatMessage> messages; // em ordem: o mais antigo primeiro
   final ChatActivity activity;
   final ScrollController? controller;
+  final bool hideAiText;
   const _ChatList({
     required this.messages,
     required this.activity,
     this.controller,
+    this.hideAiText = false,
   });
 
   @override
@@ -1038,6 +1079,8 @@ class _ChatListState extends State<_ChatList> {
   late final Set<int> _seen = {
     for (var i = 0; i < widget.messages.length; i++) i,
   };
+  // Falas da IA que o aluno tocou para ver (modo só áudio).
+  final Set<int> _revealed = {};
 
   @override
   void initState() {
@@ -1112,6 +1155,8 @@ class _ChatListState extends State<_ChatList> {
           fromRight: m.fromUser,
           child: ChatBubble(
             message: m,
+            hidden: widget.hideAiText && !_revealed.contains(i),
+            onReveal: () => setState(() => _revealed.add(i)),
             spaced:
                 i == 0 ||
                 messages[i - 1].fromUser != m.fromUser ||
@@ -1138,6 +1183,10 @@ class ChatLayout extends StatelessWidget {
   final String? note; // aviso curto acima da barra
   final Widget? placeholder; // no lugar da conversa (ex.: sem microfone)
   final Widget? debugPanel;
+  // Modo só áudio: esconde o texto da fala da IA (toque no balão para ver).
+  final bool hideAiText;
+  // Botões do canto direito do cabeçalho.
+  final List<Widget> headerActions;
   final Widget leftButton;
   final Widget rightButton;
 
@@ -1158,6 +1207,8 @@ class ChatLayout extends StatelessWidget {
     this.note,
     this.placeholder,
     this.debugPanel,
+    this.hideAiText = false,
+    this.headerActions = const [],
   });
 
   @override
@@ -1204,6 +1255,7 @@ class ChatLayout extends StatelessWidget {
                             ],
                           ),
                         ),
+                        ...headerActions,
                       ],
                     ),
                   ),
@@ -1229,6 +1281,7 @@ class ChatLayout extends StatelessWidget {
                             messages: messages,
                             activity: activity,
                             controller: controller,
+                            hideAiText: hideAiText,
                           ),
                         ),
                   ),

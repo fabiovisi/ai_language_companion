@@ -10,6 +10,8 @@ class AppSettings {
   final int intervalSeconds; // modo intervalado: 30, 60 ou 120
   final SpeechRate speechRate;
   final bool showDebugInfo;
+  /// Modo só áudio: o texto da fala da IA fica escondido (toque para ver).
+  final bool hideAiText;
 
   const AppSettings({
     this.targetLanguage = 'Inglês',
@@ -19,6 +21,7 @@ class AppSettings {
     this.intervalSeconds = defaultSpacedIntervalSeconds,
     this.speechRate = SpeechRate.normal,
     this.showDebugInfo = false,
+    this.hideAiText = false,
   });
 
   AppSettings copyWith({
@@ -29,6 +32,7 @@ class AppSettings {
     int? intervalSeconds,
     SpeechRate? speechRate,
     bool? showDebugInfo,
+    bool? hideAiText,
   }) =>
       AppSettings(
         targetLanguage: targetLanguage ?? this.targetLanguage,
@@ -38,6 +42,7 @@ class AppSettings {
         intervalSeconds: intervalSeconds ?? this.intervalSeconds,
         speechRate: speechRate ?? this.speechRate,
         showDebugInfo: showDebugInfo ?? this.showDebugInfo,
+        hideAiText: hideAiText ?? this.hideAiText,
       );
 
   Map<String, dynamic> toJson() => {
@@ -48,6 +53,7 @@ class AppSettings {
         'intervalSeconds': intervalSeconds,
         'speechRate': speechRate.name,
         'showDebugInfo': showDebugInfo,
+        'hideAiText': hideAiText,
       };
 
   /// Lê o que foi guardado. Valores ausentes ou desconhecidos (ex.: de uma
@@ -70,6 +76,7 @@ class AppSettings {
           : d.intervalSeconds,
       speechRate: byName(SpeechRate.values, json['speechRate'], d.speechRate),
       showDebugInfo: json['showDebugInfo'] == true,
+      hideAiText: json['hideAiText'] == true,
     );
   }
 

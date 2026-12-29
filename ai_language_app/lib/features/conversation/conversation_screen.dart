@@ -12,6 +12,7 @@ import '../../domain/session/session_state_manager.dart';
 import '../../core/debug/debug_settings.dart';
 import '../../core/permissions/permission_handler.dart';
 import '../../core/storage/memory_store.dart';
+import '../../core/storage/settings_controller.dart';
 import '../../core/services/device_stt_service.dart';
 import '../../core/services/whisper_stt_service.dart';
 import '../../domain/models/native_language.dart';
@@ -875,7 +876,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_sessionManager, showDebugInfo]),
+      listenable: Listenable.merge([_sessionManager, showDebugInfo, appSettings]),
       builder: (context, _) {
         final state = _sessionManager.state;
         final paused = state == SessionState.paused;
@@ -902,6 +903,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
               color: stateColor(state, correcting: _inCorrection),
               motion: orbMotion(state),
               level: voiceLevel,
+              hideAiText: appSettings.value.hideAiText,
+              headerActions: [
+                // Esconder ou mostrar o texto da IA durante a aula.
+                IconButton(
+                  tooltip: appSettings.value.hideAiText
+                      ? 'Mostrar o texto da IA'
+                      : 'Esconder o texto da IA',
+                  icon: Icon(
+                    appSettings.value.hideAiText
+                        ? Icons.hearing_rounded
+                        : Icons.subtitles_rounded,
+                    color: appSettings.value.hideAiText
+                        ? ChatColors.listening
+                        : ChatColors.muted,
+                  ),
+                  onPressed: () => appSettings.update(
+                    (c) => c.copyWith(hideAiText: !c.hideAiText),
+                  ),
+                ),
+              ],
               activity: _activity(state),
               progress: inInterval ? left / total : null,
               onOrbTap: state == SessionState.interval ? _finishInterval : null,

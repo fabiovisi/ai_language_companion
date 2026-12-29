@@ -166,6 +166,30 @@ com o volume da voz e o serviço em primeiro plano da aula (tela bloqueada).
 **Compila e passa nos testes (113), mas o dono ainda não testou no tablet:** o ícone novo,
 o círculo pulsando com a voz, a aula com a tela bloqueada e o consumo de bateria. A
 primeira coisa a saber na próxima sessão é o resultado desses testes.
+## Plano de treino de fala e escuta (em andamento)
+
+Avaliação feita com o dono: o app é bom em volume de fala e correção de gramática; é fraco
+em pronúncia, escuta, revisão dos erros e medida de progresso. Passos combinados, na ordem:
+
+1. ~~Modo só áudio~~ — **feito, sem commit.** `AppSettings.hideAiText`; `ChatBubble(hidden)`
+   mostra "Toque para ver o texto" nas falas da IA no idioma da aula (ajuda, correção e
+   resumo continuam visíveis). Botão de orelha no cabeçalho da aula e opção nas
+   Configurações ("Escuta"). Ainda falta o dono testar no tablet.
+2. **Aquecimento com os erros da aula anterior** — guardar as correções da última aula e
+   começar a próxima com um exercício curto sobre elas (`memory_store.dart` + abertura).
+3. **Números de progresso na tela inicial** — minutos falados na semana, aulas, palavras
+   novas, guardados no aparelho (usar `LessonSummary`).
+4. **Repetir frases com nota de pronúncia** — a IA diz uma frase, o aluno repete, o app
+   compara o que o Whisper entendeu com a frase (indicador aproximado, não avaliação real).
+5. **Perguntas de compreensão** de vez em quando (combina com o modo só áudio).
+6. **Correção mais esperta** — uma por vez, priorizar erros recorrentes, opção de rigor.
+7. **Ritmo da conversa** — cortar espera; precisa dos tempos do debug (Whisper, IA, voz).
+
+**Teste do Whisper (feito pelo dono):** ele disse de propósito uma frase errada e a transcrição
+manteve o erro. Ou seja, o Whisper não conserta a fala, e a correção por voz enxerga o que o
+aluno disse. Foi um teste com uma frase; se aparecerem erros sumindo (artigos, preposições),
+revisar.
+
 ## O que falta (ordem sugerida)
 
 1. **Testes do dono no tablet** (ícone, círculo pulsando, aula com a tela bloqueada, bateria).
