@@ -158,15 +158,14 @@ flutter test tool/chat_preview_test.dart
 
 ## Estado atual
 
-Feito e no GitHub (último commit conhecido: `12097a1`): Whisper, comandos de voz, modo
-intervalado, memória e resumo da aula, vozes naturais, conversa com estilos e sem repetição,
-padrão visual, tela inicial, aula estilo mensageiro, organismo e contorno, ícone do app,
-pulso com o volume da voz.
+Tudo está no GitHub (último commit: `bedbffc`): Whisper, comandos de voz, modo intervalado,
+memória e resumo da aula, vozes naturais, conversa com estilos e sem repetição, padrão
+visual, tela inicial, aula estilo mensageiro, organismo e contorno, ícone do app, pulso
+com o volume da voz e o serviço em primeiro plano da aula (tela bloqueada).
 
-**Ainda sem commit** (feito, compila, 113 testes passam, falta o dono testar no tablet):
-serviço em primeiro plano da aula (`lesson_keep_alive.dart`, manifesto, `conversation_screen`),
-favicon de 64x64 e nome do app nos arquivos web.
-
+**Compila e passa nos testes (113), mas o dono ainda não testou no tablet:** o ícone novo,
+o círculo pulsando com a voz, a aula com a tela bloqueada e o consumo de bateria. A
+primeira coisa a saber na próxima sessão é o resultado desses testes.
 ## O que falta (ordem sugerida)
 
 1. **Testes do dono no tablet** (ícone, círculo pulsando, aula com a tela bloqueada, bateria).
