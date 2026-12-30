@@ -36,6 +36,11 @@ String describeWait(Duration wait) {
   return m == 0 ? hours : '$hours e $m ${m == 1 ? 'minuto' : 'minutos'}';
 }
 
+/// O erro do reconhecimento veio do limite do Groq (e não, por exemplo, de um
+/// modelo local sem texto)? Usado para só avisar do limite quando é a causa.
+bool isGroqLimitError(String? error) =>
+    error != null && (error.contains('429') || error.contains('limite do Groq'));
+
 /// O limite gratuito do Groq acabou (HTTP 429). Enquanto durar a espera, o
 /// app não envia mais nada (cada tentativa gasta limite) e avisa o aluno.
 class GroqLimit {

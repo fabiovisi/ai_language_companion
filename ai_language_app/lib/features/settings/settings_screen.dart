@@ -10,9 +10,11 @@ import '../../domain/models/language_locale.dart';
 import '../../domain/models/session_config.dart';
 import '../../domain/models/student_profile.dart';
 import '../../app/brand.dart';
+import '../../app/router.dart';
 import '../common/app_screen.dart';
 import '../common/brand_mark.dart';
 import '../common/option_widgets.dart';
+import 'stt_model_section.dart';
 import 'voices_section.dart';
 
 /// O que o app lembra sobre o aluno no idioma, e o botão para apagar.
@@ -290,7 +292,9 @@ class SettingsScreen extends StatelessWidget {
         // Secundário (coluna da direita em telas largas).
         sideChildren: [
           if (!kIsWeb) ...[
-            const SectionLabel('Vozes naturais'),
+            const SectionLabel('Reconhecimento de fala'),
+          const SttModelSection(),
+          const SectionLabel('Vozes naturais'),
             const VoicesSection(),
           ],
           const SectionLabel('Memória'),
@@ -305,6 +309,12 @@ class SettingsScreen extends StatelessWidget {
             value: s.showDebugInfo,
             onChanged: (v) =>
                 appSettings.update((c) => c.copyWith(showDebugInfo: v)),
+          ),
+          _LinkCard(
+            title: 'Teste do reconhecimento local',
+            subtitle:
+                'Experimental: compara o reconhecimento no tablet com o da nuvem',
+            onTap: () => Navigator.pushNamed(context, AppRouter.sttLab),
           ),
           if (kDebugMode)
             ListenableBuilder(
@@ -321,6 +331,44 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: Space.xs),
           const Center(child: Text('Versão de teste', style: AppText.caption)),
         ],
+      ),
+    );
+  }
+}
+
+/// Cartão que leva a outra tela, no mesmo estilo dos cartões de escolha.
+class _LinkCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _LinkCard({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.s),
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.m),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: Space.l,
+            vertical: Space.xs,
+          ),
+          title: Text(title, style: AppText.subtitle.copyWith(fontSize: 15)),
+          subtitle: Text(subtitle, style: AppText.caption),
+          trailing:
+              const Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
+          onTap: onTap,
+        ),
       ),
     );
   }

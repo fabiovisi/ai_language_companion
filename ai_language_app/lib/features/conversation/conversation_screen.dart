@@ -14,8 +14,7 @@ import '../../core/permissions/permission_handler.dart';
 import '../../core/storage/memory_store.dart';
 import '../../core/storage/progress_store.dart';
 import '../../core/storage/settings_controller.dart';
-import '../../core/services/device_stt_service.dart';
-import '../../core/services/whisper_stt_service.dart';
+import '../../core/services/stt_factory.dart';
 import '../../domain/models/native_language.dart';
 import '../../core/services/stt_service.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -49,9 +48,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _permissionHandler = AppPermissionHandler();
   // Whisper (identifica o idioma falado) quando há chave do Groq;
   // senão, o reconhecimento do navegador ou do aparelho.
-  final SttService _stt = WhisperSttService.isConfigured
-      ? WhisperSttService()
-      : DeviceSttService();
+  final SttService _stt = createSttService();
   // Voz neural do aparelho quando houver o pacote; senão, a voz do sistema.
   final _tts = NeuralTtsService();
   final _cues = CuePlayer();
@@ -573,7 +570,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<bool> _handleControlCommand(SttResult result) async {
     // Sem fala por causa do limite gratuito do Groq: avisa em voz alta e
     // pausa, em vez de ficar mudo repetindo a pergunta.
-    if (result.transcript.isEmpty && GroqLimit.instance.active) {
+    if (result.transcript.isEmpty &&
+        GroqLimit.instance.active &&
+        isGroqLimitError(_stt.lastError)) {
       _addMessage(ChatMessage(ChatKind.system, GroqLimit.instance.message));
       await _tts.speak(GroqLimit.instance.message,
           rate: _rate, localeId: nativeLanguage.localeId);
@@ -1037,7 +1036,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
       };
 
   // Aviso curto acima da barra, só quando não dá para entender só pela cor.
-  String? _statusNote(SessionState state) => GroqLimit.instance.active
+  // O aviso de limite só aparece quando a fala vai à nuvem: no aparelho, o
+  // limite do Whisper não afeta a aula.
+  String? _statusNote(SessionState state) => GroqLimit.instance.active &&
+          _stt.engineName != 'No aparelho'
       ? GroqLimit.instance.notice.value
       : switch (state) {
         SessionState.interval =>

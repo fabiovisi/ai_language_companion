@@ -40,11 +40,37 @@ iPhone, Android Auto e CarPlay ficaram para depois.
 **IA de conversa:** Groq, modelos `openai/gpt-oss-120b` com reserva `openai/gpt-oss-20b`.
 Descartados: Gemini gratuito (lento, erro 503, usa os dados para treino), AWS Bedrock/Polly/
 Transcribe (bloqueados por política da empresa e pagos), OpenRouter (50 pedidos/dia),
-Cerebras (só período de teste), Mistral (incerto). Limites gratuitos do Groq (conferir no
-console): cerca de 8.000 tokens/min e 200.000 tokens/dia por modelo. Por isso cada
-fala precisa ser enxuta.
+Cerebras (só período de teste), Mistral (incerto), Cloudflare Workers AI (exigiria que cada
+usuário criasse conta; ver "Rumo do app" abaixo). Limites gratuitos do Groq (documentação
+oficial, conferida em dez/2026; conferir no console): `gpt-oss-120b` e `gpt-oss-20b` com
+**10 pedidos/min e 100 pedidos/dia cada**, 8.000 tokens/min, 200.000 tokens/dia;
+Whisper (`whisper-large-v3-turbo` e `whisper-large-v3`) com 10/min, 100/dia, 30 min de
+áudio/hora e 2 h/dia. **O limite de pedidos por dia é o que trava o uso** (cerca de 200
+respostas da IA por dia somando os dois modelos). No HTTP 429, o app lê o tempo de espera
+(`groq_limit.dart`), para de insistir e avisa em voz alta, só quando o erro é mesmo do Groq.
 
-**Reconhecimento de fala:** Whisper do Groq (`whisper-large-v3-turbo`) com o **idioma
+**Rumo do app (decidido com o dono):** um app que exige criar contas e chaves em
+plataformas externas "nasce morto". O caminho é rodar tudo no aparelho, sem conta, sem
+chave e sem custo. O reconhecimento de fala já roda no tablet (abaixo); falta testar um
+modelo de conversa no aparelho. Se não servir, a alternativa é um servidor próprio com
+plano gratuito limitado e assinatura (custo do dono).
+
+**Reconhecimento de fala no aparelho (padrão):** **Parakeet TDT 0.6B v3 int8**
+(sherpa-onnx, multilíngue: os cinco idiomas do app), em `local_stt_*.dart`. Testado pelo
+dono no tablet: mantém os erros do aluno, menos de 2 s por frase, sem fechar o app.
+Comparados também Whisper tiny/base e Parakeet v2 (só inglês, ficam só na tela de teste
+Configurações → Desenvolvimento → "Teste do reconhecimento local"). O v3 detecta o idioma
+sozinho (não dá para fixar). Download pelo app (671 MB, arquivo por arquivo do Hugging Face
+`csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, para não extrair pacote na
+memória), em Configurações → Reconhecimento de fala. **Licença CC-BY 4.0 (NVIDIA): citar a
+origem ao publicar.** `createSttService()` (`stt_factory.dart`) escolhe: no aparelho
+(`AppSettings.localStt`, ligado por padrão) ou nuvem; sem modelo, usa a nuvem; se o
+modelo falhar numa fala, o áudio gravado vai ao Groq. A gravação é a mesma do Whisper
+(`WhisperSttService.recordPcm`). Cópia manual de modelos pelo `adb push` direto na pasta
+do app é bloqueada no Android 13: enviar para `/sdcard/Download/...` e copiar com
+`adb shell cp -r`.
+
+**Reconhecimento de fala na nuvem (reserva):** Whisper do Groq (`whisper-large-v3-turbo`) com o **idioma
 fixo** no idioma da aula. A identificação automática foi descartada: com sotaque ela
 errava (português, espanhol, islandês) e traduzia a fala. Um pedido feito em português
 chega traduzido para o idioma da aula; **a IA reconhece pedidos de ajuda pelo sentido**
@@ -102,7 +128,10 @@ fica só na aula.
   `whisper_stt_service.dart` + `whisper_audio.dart` (gravação, `SpeechEndDetector`),
   `neural_tts_service.dart` + `neural_tts_engine_*.dart` + `neural_voices.dart` (vozes),
   `device_tts_service.dart`, `web_speech*.dart`, `speech_segments.dart`,
-  `voice_commands.dart`, `voice_level.dart`, `lesson_keep_alive.dart`.
+  `voice_commands.dart`, `voice_level.dart`, `lesson_keep_alive.dart`,
+  `local_stt_models.dart` + `local_stt_engine*.dart` + `local_stt_service.dart` +
+  `stt_factory.dart` (fala no aparelho), `groq_limit.dart` (limite do Groq),
+  `cue_player.dart` (sons de "pode falar" e "recebi").
 - `core/storage/` — `memory_store.dart` (memória, nota da aula, frases para revisar),
   `progress_store.dart` (histórico de aulas), `settings_controller.dart`.
 - `domain/` — modelos (`app_settings`, `session_config`, níveis CEFR), `session/`
@@ -129,7 +158,7 @@ No tablet: `flutter run --release -d 4AK08N29U --dart-define=GROQ_API_KEY=$env:G
 Verificação padrão antes de entregar:
 ```powershell
 flutter analyze lib test tool   # só avisos de 'material.dart' obsoleto são aceitáveis
-flutter test                    # 151 testes passando no último estado conhecido
+flutter test                    # 170 testes passando no último estado conhecido
 flutter build web --debug
 flutter build apk --release --split-per-abi --target-platform android-arm64
 ```
@@ -160,6 +189,20 @@ flutter test tool/chat_preview_test.dart
   tablet (voz, microfone, serviço em primeiro plano, bateria) precisa do teste do dono.
 
 ## Estado atual
+
+**Desde `c8a2e70` (dez/2026), já no GitHub ou neste commit:** "Repetir frases" com a frase
+escondida até a tentativa (treina escuta); sons curtos de "pode falar" e "recebi"
+(`cue_player.dart`, gerados no app); limites concretos de frase para A1–B2
+(`levelGuide`); aviso na tela inicial quando faltam vozes, versão nova delas ou o modelo
+de reconhecimento (`voices_alert.dart`, com `version` em `neural_voices.dart`); tradução
+ao tocar numa fala da IA com a aula pausada (`translate` no serviço de conversa);
+aviso de limite do Groq; reconhecimento de fala no aparelho (Parakeet v3). O dono testou
+no tablet: sons, frases escondidas e a aula com a fala no aparelho funcionam.
+
+**Problemas conhecidos:** o aviso de build "plugins that apply KGP" vem do `flutter_tts`
+(4.2.5 é a última versão; nada a fazer por ora). Um `NullPointerException` em
+`:app:packageRelease` foi resolvido com `flutter clean`. Desinstalar o app apaga as vozes
+e o modelo de fala (ficam na pasta do app): use `flutter run` por cima.
 
 Tudo até o commit `a9dc2ee` está no GitHub: Whisper, comandos de voz, modo intervalado,
 memória e resumo da aula, vozes naturais, conversa com estilos e sem repetição, padrão
@@ -215,6 +258,10 @@ aluno disse. Foi um teste com uma frase; se aparecerem erros sumindo (artigos, p
 revisar.
 ## O que falta (ordem sugerida)
 
+0. **Modelo de conversa no aparelho (próximo passo grande):** testar, como foi feito com o
+   reconhecimento, se um modelo pequeno no tablet dá respostas curtas, simples e corrige bem
+   em A1/A2, comparando com o `gpt-oss-120b`. Decide se o app roda 100% sem nuvem.
+   Também em aberto: comparar Parakeet v3 e v2 em inglês.
 1. **Testes do dono no tablet** (ícone, círculo pulsando, aula com a tela bloqueada, bateria).
 2. **Aula em segundo plano, etapa 2:** interrupções com `audio_session` — pausar sozinha
    em ligação, outro app tomando o áudio, fone/Bluetooth desconectando; retomar só por

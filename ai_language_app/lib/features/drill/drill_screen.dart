@@ -10,7 +10,6 @@ import '../../core/permissions/permission_handler.dart';
 import '../../core/services/conversation_service.dart';
 import '../../core/services/cue_player.dart';
 import '../../core/services/groq_limit.dart';
-import '../../core/services/device_stt_service.dart';
 import '../../core/services/gemini_conversation_service.dart';
 import '../../core/services/groq_conversation_service.dart';
 import '../../core/services/lesson_keep_alive.dart';
@@ -20,7 +19,7 @@ import '../../core/services/pronunciation_score.dart';
 import '../../core/services/stt_service.dart';
 import '../../core/services/voice_commands.dart';
 import '../../core/services/voice_level.dart';
-import '../../core/services/whisper_stt_service.dart';
+import '../../core/services/stt_factory.dart';
 import '../../core/storage/memory_store.dart';
 import '../../core/storage/progress_store.dart';
 import '../../core/storage/settings_controller.dart';
@@ -65,9 +64,7 @@ class _DrillScreenState extends State<DrillScreen> {
   final _sessionManager = SessionStateManager();
   late final _keepAlive = LessonKeepAlive(onCommand: _onNotificationCommand);
   final _permissionHandler = AppPermissionHandler();
-  final SttService _stt = WhisperSttService.isConfigured
-      ? WhisperSttService()
-      : DeviceSttService();
+  final SttService _stt = createSttService();
   final _tts = NeuralTtsService();
   final _cues = CuePlayer();
   final ConversationService _conversation = GroqConversationService.isConfigured
@@ -278,7 +275,9 @@ class _DrillScreenState extends State<DrillScreen> {
       final text = heard.transcript.trim();
 
       // Sem fala por causa do limite gratuito do Groq: avisa e pausa.
-      if (text.isEmpty && GroqLimit.instance.active) {
+      if (text.isEmpty &&
+          GroqLimit.instance.active &&
+          isGroqLimitError(_stt.lastError)) {
         _addMessage(ChatMessage(ChatKind.system, GroqLimit.instance.message));
         await _say(GroqLimit.instance.message);
         if (!mounted) return _Outcome.interrupted;
@@ -499,7 +498,7 @@ class _DrillScreenState extends State<DrillScreen> {
           motion: orbMotion(state),
           level: voiceLevel,
           activity: _activity(state),
-          note: GroqLimit.instance.active
+          note: GroqLimit.instance.active && _stt.engineName != 'No aparelho'
               ? GroqLimit.instance.notice.value
               : paused
                   ? 'Pausado · diga "continuar" para voltar'

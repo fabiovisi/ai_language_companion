@@ -16,6 +16,10 @@ class AppSettings {
   /// Quanto a IA corrige (relaxado, equilibrado ou rigoroso).
   final CorrectionRigor rigor;
 
+  /// Reconhece a fala no próprio aparelho (sem limite de uso). Sem o modelo
+  /// baixado, a aula usa a nuvem.
+  final bool localStt;
+
   const AppSettings({
     this.targetLanguage = 'Inglês',
     this.cefrLevel = CefrLevel.a2,
@@ -26,6 +30,7 @@ class AppSettings {
     this.showDebugInfo = false,
     this.hideAiText = false,
     this.rigor = CorrectionRigor.balanced,
+    this.localStt = true,
   });
 
   AppSettings copyWith({
@@ -38,6 +43,7 @@ class AppSettings {
     bool? showDebugInfo,
     bool? hideAiText,
     CorrectionRigor? rigor,
+    bool? localStt,
   }) =>
       AppSettings(
         targetLanguage: targetLanguage ?? this.targetLanguage,
@@ -49,6 +55,7 @@ class AppSettings {
         showDebugInfo: showDebugInfo ?? this.showDebugInfo,
         hideAiText: hideAiText ?? this.hideAiText,
         rigor: rigor ?? this.rigor,
+        localStt: localStt ?? this.localStt,
       );
 
   Map<String, dynamic> toJson() => {
@@ -61,6 +68,7 @@ class AppSettings {
         'showDebugInfo': showDebugInfo,
         'hideAiText': hideAiText,
         'rigor': rigor.name,
+        'localStt': localStt,
       };
 
   /// Lê o que foi guardado. Valores ausentes ou desconhecidos (ex.: de uma
@@ -85,6 +93,7 @@ class AppSettings {
       showDebugInfo: json['showDebugInfo'] == true,
       hideAiText: json['hideAiText'] == true,
       rigor: byName(CorrectionRigor.values, json['rigor'], d.rigor),
+      localStt: json['localStt'] != false,
     );
   }
 

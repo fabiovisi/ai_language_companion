@@ -78,6 +78,28 @@ class WhisperSttService implements SttService {
     return result;
   }
 
+  /// Teste de reconhecimento local: grava uma fala (até o silêncio) e devolve o
+  /// áudio bruto (mono, 16 kHz, 16 bits). Null se não houve fala.
+  Future<Uint8List?> recordPcm() async {
+    lastError = null;
+    _cancelled = false;
+    try {
+      if (!await _recorder.hasPermission()) {
+        lastError = 'microfone negado';
+        return null;
+      }
+    } catch (_) {
+      lastError = 'microfone indisponível';
+      return null;
+    }
+    return _record();
+  }
+
+  /// Envia ao Groq um áudio já gravado (o mesmo de [recordPcm]).
+  Future<SttResult> transcribePcm(Uint8List pcm, {String? language}) =>
+      _transcribe(wavFromPcm16(pcm, sampleRate: _sampleRate),
+          language: language);
+
   @override
   Future<void> cancel() async {
     _cancelled = true;
