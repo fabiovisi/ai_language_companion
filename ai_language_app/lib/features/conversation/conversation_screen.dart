@@ -20,6 +20,7 @@ import '../../domain/models/native_language.dart';
 import '../../core/services/stt_service.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../core/services/cue_player.dart';
 import '../../core/services/neural_tts_service.dart';
 import '../../core/services/voice_level.dart';
 import '../../core/services/lesson_keep_alive.dart';
@@ -52,6 +53,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       : DeviceSttService();
   // Voz neural do aparelho quando houver o pacote; senão, a voz do sistema.
   final _tts = NeuralTtsService();
+  final _cues = CuePlayer();
   // IA real conforme a chave informada no comando de execução:
   // Groq, senão Gemini, senão mock.
   final ConversationService _conversation = GroqConversationService.isConfigured
@@ -421,8 +423,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
       // 2. Ouve o aluno
       _sessionManager.transition(SessionState.listening);
+      await _cues.play(Cue.listen); // avisa: pode falar
+      if (_shouldStop()) break;
       final sttResult = await _stt.recognize(localeId: _localeId);
       if (_shouldStop()) break;
+      unawaited(_cues.play(Cue.heard));
       _rememberHeard(sttResult);
       if (await _handleControlCommand(sttResult)) break;
 
@@ -499,8 +504,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
 
     _sessionManager.transition(SessionState.listening);
+    await _cues.play(Cue.listen);
+    if (_shouldStop()) return;
     final result = await _stt.recognize(localeId: _localeId);
     if (_shouldStop()) return;
+    unawaited(_cues.play(Cue.heard));
     _rememberHeard(result);
     if (await _handleControlCommand(result)) return;
 
@@ -1120,6 +1128,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void dispose() {
     _stt.cancel(); // desliga o microfone ao sair da tela
     _tts.stop(); // interrompe a voz ao sair da tela
+    unawaited(_cues.dispose());
     voiceLevel.value = 0; // o círculo volta ao repouso
     unawaited(WakelockPlus.disable().catchError((_) {})); // a tela volta a apagar
     // Saiu sem encerrar (ex.: botão voltar): guarda o que falta na memória.

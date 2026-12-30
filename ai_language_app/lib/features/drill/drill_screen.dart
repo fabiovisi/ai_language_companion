@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../app/brand.dart';
 import '../../core/permissions/permission_handler.dart';
 import '../../core/services/conversation_service.dart';
+import '../../core/services/cue_player.dart';
 import '../../core/services/device_stt_service.dart';
 import '../../core/services/gemini_conversation_service.dart';
 import '../../core/services/groq_conversation_service.dart';
@@ -67,6 +68,7 @@ class _DrillScreenState extends State<DrillScreen> {
       ? WhisperSttService()
       : DeviceSttService();
   final _tts = NeuralTtsService();
+  final _cues = CuePlayer();
   final ConversationService _conversation = GroqConversationService.isConfigured
       ? GroqConversationService()
       : GeminiConversationService.isConfigured
@@ -126,6 +128,7 @@ class _DrillScreenState extends State<DrillScreen> {
   void dispose() {
     _stt.cancel();
     _tts.stop();
+    unawaited(_cues.dispose());
     voiceLevel.value = 0;
     unawaited(WakelockPlus.disable().catchError((_) {}));
     _recordProgress(); // saiu sem terminar: o que foi feito conta
@@ -224,7 +227,7 @@ class _DrillScreenState extends State<DrillScreen> {
     _clock.start();
     _addMessage(ChatMessage(
         ChatKind.system, 'Repetir frases · ${phrases.length} frases'));
-    await _say('Vou dizer uma frase e você repete. Diga "próxima" para pular, '
+    await _say('Vou dizer uma frase, sem mostrar o texto. Ouça e repita. Diga "próxima" para pular, '
         'ou "repetir" para ouvir de novo.');
 
     var i = 0;
@@ -244,10 +247,18 @@ class _DrillScreenState extends State<DrillScreen> {
   // vez), mais devagar.
   Future<_Outcome> _practice(DrillPhrase phrase, int n, int total) async {
     _addMessage(ChatMessage(ChatKind.system, 'Frase $n de $total'));
-    _addMessage(ChatMessage(ChatKind.ai, phrase.text));
-    if (phrase.meaning != null) {
-      _addMessage(ChatMessage(ChatKind.system, phrase.meaning!));
+    // A frase fica escondida: o aluno precisa ouvir e repetir de memória. O
+    // texto e a tradução aparecem depois da primeira tentativa (ou ao pular).
+    var revealed = false;
+    void reveal() {
+      if (revealed) return;
+      revealed = true;
+      _addMessage(ChatMessage(ChatKind.ai, phrase.text));
+      if (phrase.meaning != null) {
+        _addMessage(ChatMessage(ChatKind.system, phrase.meaning!));
+      }
     }
+
     var attempt = 0, silences = 0, best = -1;
 
     while (true) {
@@ -258,8 +269,11 @@ class _DrillScreenState extends State<DrillScreen> {
       if (_stopped) return _Outcome.interrupted;
 
       _sessionManager.transition(SessionState.listening);
+      await _cues.play(Cue.listen); // avisa: pode falar
+      if (_stopped) return _Outcome.interrupted;
       final heard = await _stt.recognize(localeId: _localeId);
       if (_stopped) return _Outcome.interrupted;
+      unawaited(_cues.play(Cue.heard));
       final text = heard.transcript.trim();
 
       final command = detectCommand(text, allowed: const {
@@ -281,6 +295,7 @@ class _DrillScreenState extends State<DrillScreen> {
         case VoiceCommand.repeatInstruction:
           continue; // ouve a frase de novo, sem contar como tentativa
         case VoiceCommand.next:
+          reveal();
           return _Outcome.done; // pulou: sem nota
         default:
           break;
@@ -288,7 +303,10 @@ class _DrillScreenState extends State<DrillScreen> {
 
       if (text.isEmpty) {
         silences++;
-        if (silences >= 2) return _Outcome.done; // sem resposta: segue
+        if (silences >= 2) {
+          reveal();
+          return _Outcome.done; // sem resposta: segue
+        }
         await _say('Não ouvi. Vamos de novo.');
         continue;
       }
@@ -302,6 +320,7 @@ class _DrillScreenState extends State<DrillScreen> {
       final retry = !good && attempt < 2;
 
       _addMessage(ChatMessage(ChatKind.user, text));
+      reveal();
       _addMessage(ChatMessage(
         ChatKind.result,
         switch (score.level) {
