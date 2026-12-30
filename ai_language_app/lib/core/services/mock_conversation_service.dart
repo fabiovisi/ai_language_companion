@@ -76,6 +76,11 @@ class MockConversationService implements ConversationService {
   Future<String?> rewriteInstruction(String instruction) async => null;
 
   @override
+  Future<String?> translate(String text,
+          {required StudentProfile profile}) async =>
+      null;
+
+  @override
   Future<List<DrillPhrase>> generatePhrases({
     required StudentProfile profile,
     required SessionConfig config,

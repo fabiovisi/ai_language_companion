@@ -200,7 +200,9 @@ class _VoicesSectionState extends State<VoicesSection> {
         ),
       );
     }
-    final installed = engine.hasVoice(voice);
+    final status = engine.statusOf(voice);
+    final installed = status != VoiceStatus.missing;
+    final outdated = status == VoiceStatus.outdated;
     final playing = _playing == voice.folder;
     return Padding(
       padding:
@@ -217,13 +219,28 @@ class _VoicesSectionState extends State<VoicesSection> {
                     style: AppText.subtitle.copyWith(fontSize: 15)),
                 const SizedBox(height: 2),
                 Text(
-                  installed ? 'Instalada' : 'Não baixada · ${voice.sizeMb} MB',
+                  outdated
+                      ? 'Atualização disponível · ${voice.sizeMb} MB'
+                      : installed
+                          ? 'Instalada'
+                          : 'Não baixada · ${voice.sizeMb} MB',
                   style: AppText.caption.copyWith(
-                      color: installed ? AppColors.listening : null),
+                      color: outdated
+                          ? AppColors.processing
+                          : installed
+                              ? AppColors.listening
+                              : null),
                 ),
               ],
             ),
           ),
+          if (outdated)
+            IconButton(
+              tooltip: 'Atualizar',
+              icon: const Icon(Icons.system_update_alt_rounded,
+                  color: AppColors.processing, size: 28),
+              onPressed: () => _download(voice),
+            ),
           if (installed) ...[
             IconButton(
               tooltip: playing ? 'Parar' : 'Ouvir',

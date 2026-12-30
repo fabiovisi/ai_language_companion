@@ -96,6 +96,7 @@ The conversation is spoken only (voice, possibly while driving):
 - Speak in the target language, with short sentences.
 - Be natural and warm. Plain text only: no lists, no emojis, no markdown, no asterisks.
 - Use vocabulary and grammar suited to level $level.
+${levelGuide(profile.cefrLevel)}
 
 Each answer has two separate parts, spoken with a pause between them:
 - feedback: one or two short sentences reacting to what the student said. It must NOT contain a question.
@@ -607,6 +608,20 @@ String? rewrittenInstructionFromJson(Map<String, dynamic> data) {
   return text.isEmpty ? null : text;
 }
 
+/// Instruções para traduzir uma fala da IA para o português.
+String translationInstructions(String language) => '''
+Translate the text from $language to Brazilian Portuguese, for a language student.
+The text may have words inside curly braces {like this}: translate them too and drop the braces.
+Keep the meaning and the tone; be natural, not word by word. Do not add comments.
+Answer only with a JSON object: {"translation": "..."}
+''';
+
+/// Lê a tradução. Null se vier vazia ou fora do formato.
+String? translationFromJson(Map<String, dynamic> data) {
+  final text = (data['translation'] as String? ?? '').trim();
+  return text.isEmpty ? null : text;
+}
+
 // — Memória do aluno —
 
 /// Tamanho máximo guardado (a memória vai nas instruções de cada turno).
@@ -767,3 +782,18 @@ class ConversationHistory {
     }
   }
 }
+
+/// Limites concretos de linguagem por nível. Só dizer "adequado ao nível" fazia
+/// a IA usar frases longas e estruturas difíceis em A1 e A2.
+String levelGuide(CefrLevel level) => switch (level) {
+      CefrLevel.a1 =>
+        'Level limits (A1, absolute beginner): every sentence has at most 8 words. Use only the most common everyday words (about the first 500 words of the language) and the simple present tense, with "can", "like", "want" and "have". Never use idioms, phrasal verbs, conditionals ("if ... would"), the passive voice, relative clauses or long sentences. Stories and fun facts must be told in 1 or 2 very short sentences with basic words. Prefer questions answerable with a few words.',
+      CefrLevel.a2 =>
+        'Level limits (A2, elementary): every sentence has at most 10 words. Use common everyday words, the simple present, simple past and "going to". Never use idioms, phrasal verbs, conditionals ("if ... would"), the passive voice or relative clauses. Keep stories and fun facts to 2 short sentences with simple words. If the topic needs a hard word, use an easier one.',
+      CefrLevel.b1 =>
+        'Level limits (B1, intermediate): sentences of up to 14 words, everyday vocabulary, the main tenses and simple "if" sentences. Use idioms and phrasal verbs only if they are very common, and never two in the same sentence.',
+      CefrLevel.b2 =>
+        'Level limits (B2, upper intermediate): natural speech, sentences of up to 18 words, common idioms and phrasal verbs are fine.',
+      _ =>
+        'Level limits (C1-C2): natural, rich speech, with idioms and nuance, still spoken in clear sentences.',
+    };

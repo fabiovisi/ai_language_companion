@@ -54,6 +54,24 @@ class NeuralTtsEngine {
       File('${_folder(voice)}/${voice.modelFile}').existsSync() &&
       File('${_folder(voice)}/tokens.txt').existsSync();
 
+  // Arquivo com a versão do pacote instalado (escrito ao baixar).
+  File _versionFile(NeuralVoice voice) =>
+      File('${_folder(voice)}/.prosa_version');
+
+  /// Faltando, desatualizada ou em dia. Pacote sem o arquivo de versão (baixado
+  /// antes de existir o controle) vale como versão 1.
+  VoiceStatus statusOf(NeuralVoice voice) {
+    if (!hasVoice(voice)) return VoiceStatus.missing;
+    var installed = 1;
+    try {
+      final file = _versionFile(voice);
+      if (file.existsSync()) {
+        installed = int.tryParse(file.readAsStringSync().trim()) ?? 1;
+      }
+    } catch (_) {}
+    return installed < voice.version ? VoiceStatus.outdated : VoiceStatus.ok;
+  }
+
   Future<GeneratedSpeech> synthesize(
       NeuralVoice voice, String text, double speed) async {
     final worker = await (_worker ??= _startWorker());
@@ -127,6 +145,7 @@ class NeuralTtsEngine {
       final target = Directory(_folder(voice));
       if (target.existsSync()) target.deleteSync(recursive: true);
       extracted.renameSync(target.path);
+      _versionFile(voice).writeAsStringSync('${voice.version}');
     } finally {
       if (temp.existsSync()) temp.deleteSync(recursive: true);
     }

@@ -16,6 +16,7 @@ class NeuralTtsEngine {
   String get voicesDir => '';
 
   bool hasVoice(NeuralVoice voice) => false;
+  VoiceStatus statusOf(NeuralVoice voice) => VoiceStatus.missing;
 
   Future<GeneratedSpeech> synthesize(
           NeuralVoice voice, String text, double speed) =>

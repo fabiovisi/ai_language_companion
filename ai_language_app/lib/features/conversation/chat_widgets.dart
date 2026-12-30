@@ -1108,11 +1108,16 @@ class _ChatList extends StatefulWidget {
   final ChatActivity activity;
   final ScrollController? controller;
   final bool hideAiText;
+  // Aula pausada: tocar numa fala da IA mostra a tradução.
+  final bool translatable;
+  final Future<String?> Function(String text)? onTranslate;
   const _ChatList({
     required this.messages,
     required this.activity,
     this.controller,
     this.hideAiText = false,
+    this.translatable = false,
+    this.onTranslate,
   });
 
   @override
@@ -1130,6 +1135,31 @@ class _ChatListState extends State<_ChatList> {
   };
   // Falas da IA que o aluno tocou para ver (modo só áudio).
   final Set<int> _revealed = {};
+  // Traduções pedidas, por posição da fala. Ficam guardadas: tocar de novo
+  // só mostra ou esconde, sem nova chamada.
+  final Map<int, _Translation> _translations = {};
+
+  Future<void> _toggleTranslation(int i, ChatMessage m) async {
+    final current = _translations[i];
+    if (current != null && !current.failed) {
+      setState(() => current.visible = !current.visible);
+      return;
+    }
+    final translate = widget.onTranslate;
+    if (translate == null) return;
+    final entry = _translations[i] = _Translation();
+    setState(() {});
+    String? result;
+    try {
+      result = await translate(displayText(m.text));
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      entry.loading = false;
+      entry.text = result;
+      entry.failed = result == null;
+    });
+  }
 
   @override
   void initState() {
@@ -1163,6 +1193,71 @@ class _ChatListState extends State<_ChatList> {
     super.dispose();
   }
 
+  // O balão da conversa; com a aula pausada, as falas da IA ganham o toque
+  // que mostra a tradução logo abaixo.
+  Widget _withTranslation(int i, ChatMessage m) {
+    final messages = widget.messages;
+    final hidden = widget.hideAiText && !_revealed.contains(i);
+    final bubble = ChatBubble(
+      message: m,
+      hidden: hidden,
+      onReveal: () => setState(() => _revealed.add(i)),
+      spaced:
+          i == 0 ||
+          messages[i - 1].fromUser != m.fromUser ||
+          messages[i - 1].kind == ChatKind.system,
+    );
+    final canTranslate =
+        widget.translatable &&
+        widget.onTranslate != null &&
+        m.kind == ChatKind.ai &&
+        !hidden;
+    if (!canTranslate) return bubble;
+    final entry = _translations[i];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _toggleTranslation(i, m),
+          child: bubble,
+        ),
+        if (entry != null && entry.visible)
+          _BubbleFrame(
+            user: false,
+            accent: ChatColors.help,
+            spaced: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Tradução',
+                  style: AppText.label.copyWith(
+                    color: ChatColors.help,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  entry.loading
+                      ? 'Traduzindo...'
+                      : entry.failed
+                      ? 'Não foi possível traduzir. Toque na fala para tentar de novo.'
+                      : entry.text!,
+                  style: _bodyStyle.copyWith(
+                    color: entry.loading || entry.failed
+                        ? ChatColors.muted
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final messages = widget.messages;
@@ -1202,19 +1297,19 @@ class _ChatListState extends State<_ChatList> {
           key: ValueKey<int>(i),
           animate: fresh,
           fromRight: m.fromUser,
-          child: ChatBubble(
-            message: m,
-            hidden: widget.hideAiText && !_revealed.contains(i),
-            onReveal: () => setState(() => _revealed.add(i)),
-            spaced:
-                i == 0 ||
-                messages[i - 1].fromUser != m.fromUser ||
-                messages[i - 1].kind == ChatKind.system,
-          ),
+          child: _withTranslation(i, m),
         );
       },
     );
   }
+}
+
+/// Estado da tradução de uma fala.
+class _Translation {
+  bool loading = true;
+  bool failed = false;
+  bool visible = true;
+  String? text;
 }
 
 /// A tela da aula: cabeçalho, conversa e a barra com o círculo da IA.
@@ -1234,6 +1329,9 @@ class ChatLayout extends StatelessWidget {
   final Widget? debugPanel;
   // Modo só áudio: esconde o texto da fala da IA (toque no balão para ver).
   final bool hideAiText;
+  // Aula pausada: tocar numa fala da IA mostra a tradução em português.
+  final bool translatable;
+  final Future<String?> Function(String text)? onTranslate;
   // Botões do canto direito do cabeçalho.
   final List<Widget> headerActions;
   final Widget leftButton;
@@ -1257,6 +1355,8 @@ class ChatLayout extends StatelessWidget {
     this.placeholder,
     this.debugPanel,
     this.hideAiText = false,
+    this.translatable = false,
+    this.onTranslate,
     this.headerActions = const [],
   });
 
@@ -1382,6 +1482,8 @@ class ChatLayout extends StatelessWidget {
                   activity: activity,
                   controller: controller,
                   hideAiText: hideAiText,
+                  translatable: translatable,
+                  onTranslate: onTranslate,
                 ),
               ),
         ),

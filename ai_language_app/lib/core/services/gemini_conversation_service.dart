@@ -111,6 +111,11 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
   }
 
   @override
+  Future<String?> translate(String text,
+          {required StudentProfile profile}) async =>
+      null; // a tradução só existe no Groq por enquanto
+
+  @override
   Future<String?> rewriteInstruction(String instruction) async {
     try {
       final raw = await _generate(

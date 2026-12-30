@@ -142,6 +142,36 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
   }
 
   @override
+  Future<String?> translate(String text,
+      {required StudentProfile profile}) async {
+    final messages = [
+      {'role': 'system', 'content': translationInstructions(profile.targetLanguage)},
+      {'role': 'user', 'content': text},
+    ];
+    // Roda à parte: não altera o debug da conversa.
+    final error = lastError, model = lastModel, duration = lastDuration;
+    try {
+      for (final m in _models) {
+        final raw = await _tryModel(m, messages);
+        if (raw == null) continue;
+        try {
+          final result =
+              translationFromJson(jsonDecode(raw) as Map<String, dynamic>);
+          if (result != null) return result;
+        } catch (_) {
+          continue;
+        }
+      }
+    } catch (_) {
+    } finally {
+      lastError = error;
+      lastModel = model;
+      lastDuration = duration;
+    }
+    return null;
+  }
+
+  @override
   Future<List<DrillPhrase>> generatePhrases({
     required StudentProfile profile,
     required SessionConfig config,

@@ -17,6 +17,10 @@ class NeuralVoice {
   final int sizeMb; // tamanho do download
   final String sample; // frase para ouvir a voz nas Configurações
 
+  /// Versão do pacote que o app espera. Subir este número quando a voz mudar:
+  /// quem tem uma versão mais antiga recebe o aviso de atualização.
+  final int version;
+
   const NeuralVoice({
     required this.localeId,
     required this.language,
@@ -25,12 +29,24 @@ class NeuralVoice {
     required this.modelFile,
     required this.sizeMb,
     required this.sample,
+    this.version = 1,
   });
 
   /// Pacote nos modelos públicos do sherpa-onnx (GitHub).
   Uri get downloadUrl => Uri.parse(
       'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$folder.tar.bz2');
 }
+
+/// Situação do pacote de uma voz no aparelho.
+enum VoiceStatus { missing, outdated, ok }
+
+/// Vozes que pedem atenção: as que faltam e as com versão antiga.
+List<NeuralVoice> voicesNeedingAttention(
+        VoiceStatus Function(NeuralVoice voice) statusOf) =>
+    [
+      for (final v in neuralVoices)
+        if (statusOf(v) != VoiceStatus.ok) v,
+    ];
 
 const neuralVoices = [
   NeuralVoice(

@@ -9,6 +9,7 @@ import '../../app/brand.dart';
 import '../../core/permissions/permission_handler.dart';
 import '../../core/services/conversation_service.dart';
 import '../../core/services/cue_player.dart';
+import '../../core/services/groq_limit.dart';
 import '../../core/services/device_stt_service.dart';
 import '../../core/services/gemini_conversation_service.dart';
 import '../../core/services/groq_conversation_service.dart';
@@ -276,6 +277,15 @@ class _DrillScreenState extends State<DrillScreen> {
       unawaited(_cues.play(Cue.heard));
       final text = heard.transcript.trim();
 
+      // Sem fala por causa do limite gratuito do Groq: avisa e pausa.
+      if (text.isEmpty && GroqLimit.instance.active) {
+        _addMessage(ChatMessage(ChatKind.system, GroqLimit.instance.message));
+        await _say(GroqLimit.instance.message);
+        if (!mounted) return _Outcome.interrupted;
+        _pause();
+        return _Outcome.interrupted;
+      }
+
       final command = detectCommand(text, allowed: const {
         VoiceCommand.pause,
         VoiceCommand.end,
@@ -489,7 +499,11 @@ class _DrillScreenState extends State<DrillScreen> {
           motion: orbMotion(state),
           level: voiceLevel,
           activity: _activity(state),
-          note: paused ? 'Pausado · diga "continuar" para voltar' : null,
+          note: GroqLimit.instance.active
+              ? GroqLimit.instance.notice.value
+              : paused
+                  ? 'Pausado · diga "continuar" para voltar'
+                  : null,
           placeholder: state == SessionState.noPermission
               ? _NoMicrophone(onRetry: _prepare)
               : null,

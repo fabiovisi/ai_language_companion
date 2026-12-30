@@ -7,6 +7,7 @@ import 'package:record/record.dart';
 
 import 'stt_service.dart';
 import 'voice_level.dart';
+import 'groq_limit.dart';
 import 'whisper_audio.dart';
 
 /// Reconhecimento de fala com o Whisper do Groq (nível gratuito, uso pessoal).
@@ -148,6 +149,11 @@ class WhisperSttService implements SttService {
 
   /// [language]: idioma fixo (ex.: 'en').
   Future<SttResult> _transcribe(Uint8List wav, {String? language}) async {
+    // Limite do Groq acabou: não envia nada (cada tentativa gasta limite).
+    if (GroqLimit.instance.active) {
+      lastError = 'limite do Groq atingido';
+      return SttResult.empty;
+    }
     // Uma nova tentativa em caso de sobrecarga ou falha temporária.
     for (var attempt = 1; attempt <= 2; attempt++) {
       final request = http.MultipartRequest('POST', Uri.parse(_endpoint))
@@ -178,6 +184,7 @@ class WhisperSttService implements SttService {
           final data = jsonDecode(utf8.decode(response.bodyBytes))
               as Map<String, dynamic>;
           final result = sttResultFromWhisperJson(data);
+          GroqLimit.instance.clear();
           lastError = result.transcript.isEmpty ? 'sem fala detectada' : null;
           return result;
         } catch (_) {
@@ -187,8 +194,13 @@ class WhisperSttService implements SttService {
       }
 
       lastError = 'HTTP ${response.statusCode}';
-      final temporary =
-          response.statusCode == 429 || response.statusCode >= 500;
+      if (response.statusCode == 429) {
+        // Limite gratuito: esperar o tempo pedido, sem insistir.
+        GroqLimit.instance.report(parseRetryAfter(
+            response.headers['retry-after'], utf8.decode(response.bodyBytes)));
+        break;
+      }
+      final temporary = response.statusCode >= 500;
       if (!temporary) break;
       await Future.delayed(const Duration(seconds: 1));
     }

@@ -21,6 +21,7 @@ import '../../core/services/stt_service.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/services/cue_player.dart';
+import '../../core/services/groq_limit.dart';
 import '../../core/services/neural_tts_service.dart';
 import '../../core/services/voice_level.dart';
 import '../../core/services/lesson_keep_alive.dart';
@@ -185,6 +186,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // A tela não apaga nem bloqueia durante a aula (só voz, sem toques).
     unawaited(WakelockPlus.enable().catchError((_) {}));
     _sessionManager.addListener(_onStateChanged);
+    GroqLimit.instance.notice.addListener(_onLimitChanged);
     // Treinando a escuta (texto escondido): a IA faz mais perguntas de
     // compreensão.
     _applyListeningFocus();
@@ -569,6 +571,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // "Pausa" e "encerrar": tratados pelo app, na hora. Devolve true se a fala
   // era um desses comandos.
   Future<bool> _handleControlCommand(SttResult result) async {
+    // Sem fala por causa do limite gratuito do Groq: avisa em voz alta e
+    // pausa, em vez de ficar mudo repetindo a pergunta.
+    if (result.transcript.isEmpty && GroqLimit.instance.active) {
+      _addMessage(ChatMessage(ChatKind.system, GroqLimit.instance.message));
+      await _tts.speak(GroqLimit.instance.message,
+          rate: _rate, localeId: nativeLanguage.localeId);
+      if (!mounted) return true;
+      _sessionManager.transition(SessionState.paused);
+      return true;
+    }
     final command = detectCommand(result.transcript,
         allowed: const {VoiceCommand.pause, VoiceCommand.end});
     if (command != null) _showHeardCommand(command);
@@ -961,6 +973,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
               motion: orbMotion(state),
               level: voiceLevel,
               hideAiText: appSettings.value.hideAiText,
+              translatable: paused,
+              onTranslate: (text) => _conversation.translate(text,
+                  profile: _profile ?? _defaultProfile),
               headerActions: [
                 // Esconder ou mostrar o texto da IA durante a aula.
                 IconButton(
@@ -1022,11 +1037,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
       };
 
   // Aviso curto acima da barra, só quando não dá para entender só pela cor.
-  String? _statusNote(SessionState state) => switch (state) {
+  String? _statusNote(SessionState state) => GroqLimit.instance.active
+      ? GroqLimit.instance.notice.value
+      : switch (state) {
         SessionState.interval =>
           'Diga "continuar" ou toque no círculo para seguir agora.',
         SessionState.paused =>
-          'Pausada · diga "continuar" para voltar',
+          'Pausada · toque numa fala da IA para ver a tradução',
         SessionState.noConnectivity => 'Sem conexão. Verifique sua rede.',
         SessionState.reconnecting => 'Reconectando...',
         SessionState.processingTimeout ||
@@ -1124,8 +1141,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  void _onLimitChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    GroqLimit.instance.notice.removeListener(_onLimitChanged);
     _stt.cancel(); // desliga o microfone ao sair da tela
     _tts.stop(); // interrompe a voz ao sair da tela
     unawaited(_cues.dispose());

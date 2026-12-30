@@ -12,6 +12,7 @@ import '../common/app_screen.dart';
 import '../common/option_widgets.dart';
 import '../common/primary_button.dart';
 import 'progress_card.dart';
+import 'voices_alert.dart';
 import '../settings/settings_screen.dart';
 
 /// Saudação conforme a hora do dia.
@@ -83,6 +84,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   // Números da semana, para o cartão de progresso (null até carregar).
   ProgressStats? _stats;
+  // Muda ao voltar das Configurações, para refazer a checagem das vozes.
+  int _voicesCheck = 0;
 
   @override
   void initState() {
@@ -126,7 +129,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _loadStats();
   }
 
-  void _openSettings() => Navigator.pushNamed(context, AppRouter.settings);
+  Future<void> _openSettings() async {
+    await Navigator.pushNamed(context, AppRouter.settings);
+    if (mounted) setState(() => _voicesCheck++);
+  }
 
   void _selectTopic(String name) => appSettings.update(
     (c) => c.copyWith(topic: () => name == freeTopicName ? null : name),
@@ -171,6 +177,10 @@ class _HomeScreenState extends State<HomeScreen> {
           // Principal: a prática de agora e o progresso.
           // ignore: sort_child_properties_last
           children: [
+            VoicesAlert(
+              key: ValueKey(_voicesCheck),
+              onOpenSettings: _openSettings,
+            ),
             _PracticeCard(
               title: '${s.targetLanguage} · ${s.cefrLevel.label}',
               subtitle:

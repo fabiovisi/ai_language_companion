@@ -89,6 +89,10 @@ abstract class ConversationService {
   /// idioma, mantendo as palavras entre chaves. Null se não for possível.
   Future<String?> rewriteInstruction(String instruction);
 
+  /// Traduz uma fala da IA (no idioma da aula) para o português, para o aluno
+  /// ver quando a aula está pausada. Null se não for possível.
+  Future<String?> translate(String text, {required StudentProfile profile});
+
   /// Frases curtas, do nível e do tema da aula, para o aluno repetir em voz alta.
   /// Se a IA não responder, devolve frases fixas no idioma da aula.
   Future<List<DrillPhrase>> generatePhrases({
