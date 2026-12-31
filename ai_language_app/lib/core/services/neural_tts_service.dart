@@ -79,7 +79,7 @@ class NeuralTtsService implements TtsService {
     _isSpeaking = true;
     try {
       Future<GeneratedSpeech> generate(String s) =>
-          engine.synthesize(voice, s, neuralSpeed(rate));
+          engine.synthesize(voice, s, neuralSpeed(rate) * voice.speedFactor);
       var next = generate(sentences.first);
       for (var i = 0; i < sentences.length; i++) {
         final speech = await next;

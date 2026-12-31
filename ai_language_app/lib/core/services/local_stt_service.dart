@@ -37,6 +37,12 @@ class LocalSttService implements SttService {
   @override
   String? get debugInfo => _usedLocal ? _info : _fallback.debugInfo;
 
+  /// Carrega o modelo local antes da primeira fala (chamado ao abrir a aula).
+  Future<void> warmUp() async {
+    final engine = await LocalSttEngine.create();
+    await engine?.warmUp(_model);
+  }
+
   @override
   Future<SttResult> recognize({required String localeId}) async {
     final engine = await LocalSttEngine.create();

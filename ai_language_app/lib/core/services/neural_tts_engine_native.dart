@@ -82,12 +82,15 @@ class NeuralTtsEngine {
     reply.close();
     final error = answer[2] as String?;
     if (error != null) throw Exception(error);
-    final samples =
+    final generated =
         (answer[0] as TransferableTypedData).materialize().asFloat32List();
     final sampleRate = answer[1] as int;
-    if (samples.isEmpty || sampleRate <= 0) {
+    if (generated.isEmpty || sampleRate <= 0) {
       throw Exception('a voz não gerou áudio');
     }
+    // Silêncio no fim: sem ele, o tocador corta o último som de falas curtas
+    // (em "O certo é", o "é" sumia).
+    final samples = withTrailingSilence(generated, sampleRate);
     // Alterna entre poucos arquivos: um toca enquanto o seguinte é gerado.
     final file = File('${(await getTemporaryDirectory()).path}/'
         'speech_${_fileIndex++ % 4}.wav');

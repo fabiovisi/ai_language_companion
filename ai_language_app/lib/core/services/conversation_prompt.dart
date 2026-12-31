@@ -58,12 +58,24 @@ ${memory.trim()}
 
   // Regra do campo instruction (A1-B2: português; C1-C2: idioma alvo).
   final instructionRule = inPortuguese
-      ? 'ALWAYS in ${nativeLanguage.promptName}, never in $language. '
-          'This is the only field that is NOT in the target language. '
-          'Even the explanation itself (what was wrong, the grammar rule) '
-          'must be written in ${nativeLanguage.promptName}; only the words '
-          'and sentences in $language go inside curly braces. '
-          '$_bracesRule'
+      ? 'ONE short sentence in ${nativeLanguage.promptName}, like a teacher, '
+          'saying what kind of mistake the student made and what to change: '
+          'the verb tense, a missing or wrong article, the word order, the '
+          'wrong preposition, the wrong word, singular or plural. Write it '
+          'ONLY in ${nativeLanguage.promptName}: NO word or sentence in '
+          '$language and NO curly braces, because the app says the '
+          "student's sentence and the correct sentence right after it, with "
+          'the changed words highlighted. Do NOT quote, cite or name any '
+          'word of the sentences, not even in quotes; no colon, no examples. '
+          'The app is for practicing, not for grammar lessons: use plain, '
+          'everyday words anyone understands (o verbo, o passado, o '
+          'gerúndio, uma palavra antes do substantivo, a ordem das palavras). '
+          'Never name a specific verb and never use grammar terms in another '
+          'language (no to be, simple past or -ing). '
+          'Examples: "Use o passado para ações que já aconteceram." "Use o '
+          'gerúndio depois do verbo." "Faltou '
+          'o artigo antes do substantivo." "A ordem das palavras está '
+          'trocada." "O verbo não concorda com o sujeito."'
       : 'in $language.';
 
   // Exemplo completo só para A1-B2, para reforçar a instrução em português.
@@ -71,9 +83,9 @@ ${memory.trim()}
       ? '''
 
 Example of an answer with an error (the target language here is English; use the actual target language for reaction):
-{"feedback": "", "question": "", "help": "", "slower": false, "command": "", "hasError": true, "reaction": "Oh, the park sounds nice! Can you say that again?", "instruction": "Você usou o passado errado do verbo {go}. O passado de {go} é {went}. Tente dizer: {Yesterday I went to the park.}", "errorType": "grammar", "correctForm": "Yesterday I went to the park."}
+{"feedback": "", "question": "", "help": "", "slower": false, "command": "", "hasError": true, "reaction": "Oh, the park sounds nice! Can you say that again?", "instruction": "Use o passado para ações que já aconteceram.", "errorType": "grammar", "correctForm": "Yesterday I went to the park."}
 
-Another example of an instruction, about prepositions. WRONG (explanation in English): "Use {in} instead of {at} for times of day. Diga: ..." RIGHT: "Com períodos do dia, use {in} e não {at}. Diga: {Usually I go to the beach in the afternoon.}"
+Another example of an instruction, about prepositions. WRONG (has words in the target language): "Use {in} instead of {at}." ALSO WRONG (quotes words of the sentence): Troque "walk" por "walked". RIGHT: "A preposição para períodos do dia está errada."
 
 Example of an answer to a help request (the student asked about your question "Do you like your commute?"):
 {"feedback": "", "question": "Do you like your trip to work?", "help": "A palavra {like} significa \\"gostar\\". A palavra {commute} é o trajeto de casa para o trabalho.", "slower": false, "command": "", "hasError": false, "reaction": "", "instruction": "", "errorType": "", "correctForm": ""}'''
@@ -85,7 +97,7 @@ Example of an answer to a help request (the student asked about your question "D
       : 'in $language, with simple words.';
 
   final reminder = inPortuguese
-      ? '\nRemember: instruction and help in ${nativeLanguage.promptName} (only the $language words in curly braces); feedback, question and reaction in $language.'
+      ? '\nRemember: instruction ONLY in ${nativeLanguage.promptName}, with no $language words; help in ${nativeLanguage.promptName} (only the $language words in curly braces); feedback, question and reaction in $language.'
       : '';
 
   return '''
@@ -112,6 +124,8 @@ Make the conversation fun, like a chat with a curious friend, not an interview:
 Correcting the student's last message:
 - The text comes from speech recognition. Ignore punctuation, capitalization and likely transcription mistakes.
 - Do not judge pronunciation.
+- Never correct hesitations: repeated words while thinking ("I I went"), fillers ("um", "uh") or a restart of the sentence. They are normal in conversation.
+- The level limits above apply ONLY to YOUR sentences, never to the student's. Never flag a sentence because it is long or uses words or structures above level $level: if it is correct, it is correct, even if it is more advanced than the level (you may praise it in feedback).
 - Flag only clear grammar, vocabulary or contextual usage errors.
 - $correctionPolicy
 - Correct ONE thing at a time: if there are several errors, pick the one that matters most for level $level, and leave the others for later.

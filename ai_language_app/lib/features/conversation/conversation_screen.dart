@@ -14,12 +14,14 @@ import '../../core/permissions/permission_handler.dart';
 import '../../core/storage/memory_store.dart';
 import '../../core/storage/progress_store.dart';
 import '../../core/storage/settings_controller.dart';
+import '../../core/services/local_stt_service.dart';
 import '../../core/services/stt_factory.dart';
 import '../../domain/models/native_language.dart';
 import '../../core/services/stt_service.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/services/cue_player.dart';
+import '../../core/services/hesitation.dart';
 import '../../core/services/groq_limit.dart';
 import '../../core/services/neural_tts_service.dart';
 import '../../core/services/voice_level.dart';
@@ -52,6 +54,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // Voz neural do aparelho quando houver o pacote; senão, a voz do sistema.
   final _tts = NeuralTtsService();
   final _cues = CuePlayer();
+  // Dica sobre palavras repetidas ao pensar (no máximo a cada 4 falas).
+  final _hesitationCoach = HesitationCoach();
   // IA real conforme a chave informada no comando de execução:
   // Groq, senão Gemini, senão mock.
   final ConversationService _conversation = GroqConversationService.isConfigured
@@ -105,6 +109,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _inCorrection = false;
   _CorrectionStage _correctionStage = _CorrectionStage.reaction;
   String _correctionReaction = '';
+  // A1-B2: a correção em blocos (explicação, frase dita, frase certa).
+  ({String explanation, String said, String correct})? _correctionBlocks;
   int _correctionSilences = 0;
 
   // Pausa por voz e parada imediata.
@@ -159,6 +165,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
       localeIdFor((_profile ?? _defaultProfile).targetLanguage);
 
   // Idioma da instrução de correção: português até B2; idioma alvo em C1-C2.
+  /// A1-B2: as instruções de correção são em português.
+  bool get _nativeInstructions =>
+      _instructionLocaleId == nativeLanguage.localeId;
+
   String get _instructionLocaleId =>
       CefrRules.instructionLanguage((_profile ?? _defaultProfile).cefrLevel) ==
               InstructionLanguage.portuguese
@@ -344,6 +354,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
         _sessionManager.transition(SessionState.preparing);
         // Carrega as vozes neurais enquanto a IA prepara a saudação.
         _tts.warmUp([_localeId, nativeLanguage.localeId]);
+        // E o modelo de reconhecimento, para a primeira fala não demorar.
+        final stt = _stt;
+        if (stt is LocalSttService) unawaited(stt.warmUp());
         // Memória do aluno neste idioma (aulas anteriores).
         _memory = await studentMemory.load(_language);
         _conversation.memory = _memory;
@@ -432,11 +445,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
       // 3. Processa. A IA reconhece pelo sentido se é um pedido de ajuda.
       _sessionManager.transition(SessionState.processing);
-      final aiTurn = await _conversation.sendTurn(
-        userUtterance: sttResult.transcript,
+      // Repetições de quem está pensando não vão à IA (não são erro).
+      final utterance = removeHesitations(sttResult.transcript);
+      final pendingTurn = _conversation.sendTurn(
+        userUtterance: utterance.text,
         profile: _profile ?? _defaultProfile,
         config: _config ?? _defaultConfig,
       );
+      await _maybeHesitationTip(utterance.found);
+      final aiTurn = await pendingTurn;
       if (_shouldStop()) break;
       // Pedido para encerrar ou pausar reconhecido pela IA.
       if (await _handleAiCommand(aiTurn)) break;
@@ -464,8 +481,32 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _tracker.addCorrection(turn.correction?.correctForm ?? ''); // para o resumo
     _clearHelpCard();
     _correctionReaction = turn.correctionReaction!;
-    // Instrução reescrita em português, se a original veio em inglês.
-    _instructionPt = _rewrittenInstruction ?? turn.instructionPt!;
+    final correctForm = turn.correction?.correctForm.trim() ?? '';
+    if (_nativeInstructions && correctForm.isNotEmpty) {
+      // A1-B2: três blocos, sem misturar idiomas na mesma frase: o que errou
+      // (em português), o que o aluno disse e a forma certa.
+      // Só a parte da fala que foi corrigida (a fala pode ter outras frases).
+      final said = focusOnCorrected(
+          turn.correction!.originalUtterance, correctForm);
+      final own = cleanExplanation(turn.instructionPt!,
+          said: said, correct: correctForm);
+      _instructionStatus =
+          own == null ? 'explicação padrão (a da IA veio misturada)' : null;
+      _correctionBlocks = (
+        explanation: own ?? genericExplanation(turn.correction!.type),
+        said: said,
+        correct: correctForm,
+      );
+      _instructionPt = composeCorrection(
+        explanation: _correctionBlocks!.explanation,
+        said: said,
+        correct: correctForm,
+      );
+    } else {
+      _correctionBlocks = null;
+      // Instrução reescrita em português, se a original veio em inglês.
+      _instructionPt = _rewrittenInstruction ?? turn.instructionPt!;
+    }
     _rewrittenInstruction = null;
     _inCorrection = true;
     _correctionStage = _CorrectionStage.reaction;
@@ -476,6 +517,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // qualquer outra fala é a nova tentativa. Pode ser retomada depois de uma
   // pausa, a partir da etapa em que parou.
   Future<void> _runCorrection() async {
+    // A1-B2: sem a reação no idioma da aula, para a correção ficar toda em
+    // blocos (português, a frase dita e a frase certa).
+    if (_correctionStage == _CorrectionStage.reaction && _nativeInstructions) {
+      _correctionStage = _CorrectionStage.instruction;
+    }
     if (_correctionStage == _CorrectionStage.reaction) {
       _lastAiText = _correctionReaction;
       _lastAiTargetText = _correctionReaction;
@@ -487,8 +533,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
 
     if (_correctionStage == _CorrectionStage.instruction) {
-      _addMessage(ChatMessage(ChatKind.correction, _instructionPt,
-          hint: 'Diga a frase de novo, ou "repetir" para ouvir de novo.'));
+      final blocks = _correctionBlocks;
+      _addMessage(blocks == null
+          ? ChatMessage(ChatKind.correction, _instructionPt,
+              hint: 'Diga a frase de novo, ou "repetir" para ouvir de novo.')
+          : ChatMessage(ChatKind.correction, blocks.explanation,
+              said: blocks.said,
+              correct: blocks.correct,
+              hint: 'Diga a frase de novo, ou "repetir" para ouvir de novo.'));
       _sessionManager.transition(SessionState.correcting);
       await _speakInstruction();
       if (_shouldStop()) return;
@@ -530,12 +582,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // Um pedido de ajuda no lugar da nova tentativa é reconhecido pela IA:
     // ela explica e a conversa segue a partir da pergunta repetida.
     _sessionManager.transition(SessionState.processing);
-    final turn = await _conversation.sendTurn(
-      userUtterance: result.transcript,
+    final utterance = removeHesitations(result.transcript);
+    final pendingTurn = _conversation.sendTurn(
+      userUtterance: utterance.text,
       profile: _profile ?? _defaultProfile,
       config: _config ?? _defaultConfig,
       isRetryAfterCorrection: true,
     );
+    await _maybeHesitationTip(utterance.found);
+    final turn = await pendingTurn;
     if (_shouldStop()) {
       _correctionStage = _CorrectionStage.instruction; // ao retomar
       return;
@@ -550,6 +605,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return;
     }
     _setNextTurn(turn);
+  }
+
+  // Dica sobre palavras repetidas, em português (A1-B2), falada enquanto a IA
+  // prepara a resposta. Na primeira vez e depois no máximo a cada 4 falas.
+  Future<void> _maybeHesitationTip(bool found) async {
+    if (!_hesitationCoach.shouldTip(found: found) || !_nativeInstructions) {
+      return;
+    }
+    if (_shouldStop()) return;
+    _addMessage(const ChatMessage(ChatKind.system, hesitationTip));
+    _sessionManager.transition(SessionState.aiSpeaking);
+    await _tts.speak(hesitationTip,
+        rate: _rate, localeId: nativeLanguage.localeId);
+    if (!_shouldStop()) _sessionManager.transition(SessionState.processing);
   }
 
   // Pergunta depois da instrução, no idioma da instrução.
@@ -616,6 +685,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // em inglês fora das chaves, pede à IA que a reescreva em português.
   Future<void> _ensureNativeInstruction(AiTurn turn) async {
     final instruction = turn.instructionPt;
+    // Com a forma certa, a correção é montada em blocos e uma explicação
+    // misturada vira a padrão (sem pedir reescrita: poupa um pedido à IA).
+    if (_nativeInstructions &&
+        (turn.correction?.correctForm.trim() ?? '').isNotEmpty) {
+      return;
+    }
     if (instruction == null ||
         _instructionLocaleId != nativeLanguage.localeId ||
         !looksEnglishOutsideBraces(instruction)) {

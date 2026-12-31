@@ -14,6 +14,7 @@ class LocalSttEngine {
   static Future<LocalSttEngine?> create() async => null;
   String get modelsDir => '';
   bool hasModel(LocalSttModel model) => false;
+  Future<void> warmUp(LocalSttModel model) async {}
   Future<void> download(LocalSttModel model,
           {void Function(double progress)? onProgress}) =>
       throw UnsupportedError('Reconhecimento local não existe no navegador');

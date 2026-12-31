@@ -276,8 +276,10 @@ void main() {
           mode: SessionMode.continuous, speechRate: SpeechRate.normal),
     );
 
-    expect(text, contains('Even the explanation itself'));
-    expect(text, contains('Com períodos do dia, use {in} e não {at}'));
+    // A explicação da correção só em português, sem palavras da aula.
+    expect(text, contains('NO word or sentence in Inglês'));
+    expect(text, contains('NO curly braces'));
+    expect(text, contains('A preposição para períodos do dia está errada.'));
     expect(text, contains('command="end"'));
     expect(text, contains('command, hasError'));
   });

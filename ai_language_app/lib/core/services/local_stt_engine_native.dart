@@ -112,6 +112,15 @@ class LocalSttEngine {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   }
 
+  /// Carrega o modelo na memória antes da primeira fala: o carregamento leva
+  /// alguns segundos e deixava a primeira resposta do aluno demorada.
+  Future<void> warmUp(LocalSttModel model) async {
+    if (!hasModel(model)) return;
+    try {
+      await recognize(model, Uint8List(16000)); // meio segundo de silêncio
+    } catch (_) {}
+  }
+
   /// [pcm16]: áudio mono de 16 kHz, 16 bits (o mesmo que o Whisper recebe).
   Future<LocalSttResult> recognize(LocalSttModel model, Uint8List pcm16) async {
     final worker = await (_worker ??= _startWorker());

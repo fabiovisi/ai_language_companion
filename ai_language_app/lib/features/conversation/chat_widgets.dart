@@ -74,6 +74,10 @@ class ChatMessage {
   final String? hint; // correção: o que fazer agora
   final LessonSummary? summary;
   final int? score; // nota de clareza (0 a 100), no balão de resultado
+  // Correção em blocos (A1-B2): o que o aluno disse e a forma certa. [text]
+  // traz só a explicação.
+  final String? said;
+  final String? correct;
 
   const ChatMessage(
     this.kind,
@@ -82,6 +86,8 @@ class ChatMessage {
     this.hint,
     this.summary,
     this.score,
+    this.said,
+    this.correct,
   });
 
   bool get fromUser => kind == ChatKind.user || kind == ChatKind.command;
@@ -220,6 +226,7 @@ class ChatBubble extends StatelessWidget {
       case ChatKind.help:
         return _HelpContent(message: m);
       case ChatKind.correction:
+        if (m.correct != null) return _CorrectionBlocks(message: m);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -241,6 +248,68 @@ class ChatBubble extends StatelessWidget {
       default:
         return Text(displayText(m.text), style: _bodyStyle);
     }
+  }
+}
+
+/// Correção em blocos: a explicação, a frase do aluno e a forma certa, com as
+/// palavras que mudam destacadas nas duas (as erradas em vermelho, as certas
+/// em verde, em negrito e com fundo).
+class _CorrectionBlocks extends StatelessWidget {
+  final ChatMessage message;
+  const _CorrectionBlocks({required this.message});
+
+  Widget _sentence(String label, String sentence, List<String> words,
+      Color color) {
+    final base = _bodyStyle.copyWith(color: ChatColors.target, height: 1.4);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label,
+            style: const TextStyle(fontSize: 13, color: ChatColors.muted)),
+        const SizedBox(height: 2),
+        Text.rich(TextSpan(children: [
+          for (final part in highlightWords(sentence, words))
+            TextSpan(
+              text: part.text,
+              style: part.highlight
+                  ? base.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w800,
+                      backgroundColor: color.withValues(alpha: 0.16),
+                    )
+                  : base,
+            ),
+        ])),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = message;
+    final said = m.said ?? '';
+    final correct = m.correct!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(m.text, style: _bodyStyle),
+        if (said.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _sentence('Você disse', said, changedWords(said, correct),
+              ChatColors.error),
+        ],
+        const SizedBox(height: 10),
+        _sentence('O certo é', correct, changedWords(correct, said),
+            ChatColors.listening),
+        if (m.hint != null) ...[
+          const SizedBox(height: 10),
+          Text(m.hint!,
+              style: const TextStyle(fontSize: 13, color: ChatColors.muted)),
+        ],
+      ],
+    );
   }
 }
 
@@ -1401,12 +1470,16 @@ class ChatLayout extends StatelessWidget {
     return Stack(
       children: [
         layout,
+        // O contorno de luz fica dentro da área útil: sem o SafeArea, ele era
+        // desenhado por cima da barra de notificações do aparelho.
         Positioned.fill(
-          child: ScreenGlow(
-            color: color,
-            energy: motion.energy,
-            pulse: motion.pulse,
-            level: level,
+          child: SafeArea(
+            child: ScreenGlow(
+              color: color,
+              energy: motion.energy,
+              pulse: motion.pulse,
+              level: level,
+            ),
           ),
         ),
       ],

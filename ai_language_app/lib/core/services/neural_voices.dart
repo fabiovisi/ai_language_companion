@@ -21,6 +21,10 @@ class NeuralVoice {
   /// quem tem uma versão mais antiga recebe o aviso de atualização.
   final int version;
 
+  /// Ajuste de velocidade da voz (1.0 = como o modelo fala). A voz em
+  /// português falava rápido demais para as explicações.
+  final double speedFactor;
+
   const NeuralVoice({
     required this.localeId,
     required this.language,
@@ -30,6 +34,7 @@ class NeuralVoice {
     required this.sizeMb,
     required this.sample,
     this.version = 1,
+    this.speedFactor = 1.0,
   });
 
   /// Pacote nos modelos públicos do sherpa-onnx (GitHub).
@@ -57,6 +62,7 @@ const neuralVoices = [
     modelFile: 'pt_BR-faber-medium.onnx',
     sizeMb: 64,
     sample: 'Olá! Esta é a voz que vai explicar as correções e ajudar você.',
+    speedFactor: 0.85,
   ),
   NeuralVoice(
     localeId: 'en_US',
@@ -84,6 +90,14 @@ double neuralSpeed(SpeechRate rate) => switch (rate) {
       SpeechRate.slow => 0.85,
       SpeechRate.verySlow => 0.7,
     };
+
+/// Põe um silêncio curto no fim do áudio gerado: sem ele, o tocador corta o
+/// último som das falas curtas.
+Float32List withTrailingSilence(Float32List samples, int sampleRate,
+    {Duration silence = const Duration(milliseconds: 250)}) {
+  final extra = sampleRate * silence.inMilliseconds ~/ 1000;
+  return Float32List(samples.length + extra)..setAll(0, samples);
+}
 
 /// Divide o texto em frases, para a primeira começar a tocar enquanto as
 /// seguintes são geradas. Ex.: 'Oi! Tudo bem?' → ['Oi!', 'Tudo bem?'].

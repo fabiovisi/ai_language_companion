@@ -19,6 +19,7 @@ import '../../core/services/pronunciation_score.dart';
 import '../../core/services/stt_service.dart';
 import '../../core/services/voice_commands.dart';
 import '../../core/services/voice_level.dart';
+import '../../core/services/local_stt_service.dart';
 import '../../core/services/stt_factory.dart';
 import '../../core/storage/memory_store.dart';
 import '../../core/storage/progress_store.dart';
@@ -216,6 +217,9 @@ class _DrillScreenState extends State<DrillScreen> {
 
   Future<void> _run() async {
     _sessionManager.transition(SessionState.preparing);
+    // Carrega o modelo de reconhecimento enquanto a IA cria as frases.
+    final stt = _stt;
+    if (stt is LocalSttService) unawaited(stt.warmUp());
     final phrases = await _conversation.generatePhrases(
       profile: _studentProfile,
       config: _sessionConfig,
