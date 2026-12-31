@@ -81,15 +81,37 @@ O fim da fala é detectado por silêncio: `SpeechEndDetector.endSilence` = **2,5
 
 **Marcação de idiomas no texto da IA:** palavras do idioma da aula entre chaves `{word}`;
 traduções entre aspas. Isso decide qual voz fala cada trecho (`speech_segments.dart`).
-Nos níveis A1–B2 as instruções de correção e a ajuda saem em **português**; se vierem com
-inglês fora das chaves, o app pede reescrita (`looksEnglishOutsideBraces`,
-`rewriteInstruction`) e, se falhar, usa `fallbackInstruction`.
+Nos níveis A1–B2 a ajuda sai em **português** com as palavras da aula entre chaves.
+
+**Correção em blocos (A1–B2, pedido do dono: nunca misturar idiomas na mesma frase).** A
+correção falada e mostrada tem três blocos: (1) o que errou, **só em português, em palavras
+simples** ("Use o passado para ações que já aconteceram", "Use o gerúndio depois do verbo"),
+sem citar palavras da frase, sem termos de gramática em inglês e sem aula de gramática
+("o app é para praticar, não para ensinar"); (2) "Você disse:" + a frase do aluno; (3)
+"O certo é assim:" + a frase certa (as frases na voz do idioma da aula). Não há mais a
+reação em inglês antes da correção nesses níveis. Na tela (`_CorrectionBlocks` em
+`chat_widgets.dart`), as palavras que mudam ficam em negrito com fundo: vermelho na frase do
+aluno, verde na certa (`changedWords`). Em `speech_segments.dart`: `cleanExplanation`
+(troca termos como "to be" por "o verbo", corta depois de ":", recusa aspas, chaves,
+qualquer palavra em inglês ou palavras das frases; senão `genericExplanation` pelo tipo de
+erro), `focusOnCorrected` (alinha as palavras e mostra só o trecho da fala que foi
+corrigido, para não destacar o que estava certo, ex.: "I tried to say ..."),
+`composeCorrection`. "O certo é assim" e não "O certo é": a voz engolia o "é" final.
+Em C1–C2 a correção continua toda no idioma da aula (instrução + `rewriteInstruction`).
+
+**O que não é corrigido:** frases longas ou acima do nível (os limites de `levelGuide`
+valem só para a IA) e hesitações. Repetições de quem pensa ("I I went", "the, the park")
+saem da fala antes de ir à IA (`hesitation.dart`); o aluno recebe uma dica em português na
+primeira vez e depois no máximo a cada 4 falas (`HesitationCoach`), falada enquanto a IA
+responde.
 
 **Voz (TTS):**
 - Chrome: API de voz do navegador usada direto (`web_speech*.dart`), não o `flutter_tts`
   (travava em silêncio).
 - Android: **vozes neurais baixadas no aparelho** (sherpa-onnx + modelos Piper: Faber pt-BR,
-  Lessac en-US), com a voz do sistema (`flutter_tts`) como reserva.
+  Lessac en-US), com a voz do sistema (`flutter_tts`) como reserva. A Faber fala ~15% mais
+  devagar (`NeuralVoice.speedFactor` 0,85; o dono achou rápida) e todo áudio gerado ganha
+  0,25 s de silêncio no fim (`withTrailingSilence`), porque o tocador cortava o último som.
   `sherpa_onnx` está **fixado em 1.13.8** porque a 2.x removeu o espeak-ng que as vozes
   Piper exigem. O espeak-ng é GPL: para distribuir o app, preferir o **Supertonic 3**
   (123 MB, 31 idiomas, sem espeak-ng). As vozes ainda não agradam o bastante; falta
@@ -158,7 +180,7 @@ No tablet: `flutter run --release -d 4AK08N29U --dart-define=GROQ_API_KEY=$env:G
 Verificação padrão antes de entregar:
 ```powershell
 flutter analyze lib test tool   # só avisos de 'material.dart' obsoleto são aceitáveis
-flutter test                    # 170 testes passando no último estado conhecido
+flutter test                    # 186 testes passando no último estado conhecido
 flutter build web --debug
 flutter build apk --release --split-per-abi --target-platform android-arm64
 ```
@@ -198,6 +220,15 @@ de reconhecimento (`voices_alert.dart`, com `version` em `neural_voices.dart`); 
 ao tocar numa fala da IA com a aula pausada (`translate` no serviço de conversa);
 aviso de limite do Groq; reconhecimento de fala no aparelho (Parakeet v3). O dono testou
 no tablet: sons, frases escondidas e a aula com a fala no aparelho funcionam.
+
+**Commit `87f570d`:** correção em blocos com destaque das palavras, explicações simples só
+em português, repetições ao pensar fora da correção, voz em português mais lenta e com
+silêncio no fim, modelo de reconhecimento carregado ao abrir a aula e no exercício
+(`LocalSttService.warmUp`: a primeira fala demorava enquanto o Parakeet carregava), contorno
+de luz dentro da área útil (cobria a barra de notificações). **Ainda não testado pelo dono
+no tablet** (ele pediu o commit antes): conferir a correção falada, o "O certo é assim", a
+velocidade da voz em português e se a primeira fala ainda demora (o debug mostra "+ X s
+para carregar" quando o modelo não estava pronto).
 
 **Problemas conhecidos:** o aviso de build "plugins that apply KGP" vem do `flutter_tts`
 (4.2.5 é a última versão; nada a fazer por ora). Um `NullPointerException` em
