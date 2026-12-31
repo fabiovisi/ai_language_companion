@@ -30,16 +30,6 @@ void main() {
     expect(isNativeOnly(hesitationTip), isTrue);
   });
 
-  test('a dica aparece na primeira vez e depois só a cada 4 falas', () {
-    final coach = HesitationCoach();
-    expect(coach.shouldTip(found: true), isTrue); // primeira
-    expect(coach.shouldTip(found: true), isFalse); // 1 fala depois
-    expect(coach.shouldTip(found: false), isFalse);
-    expect(coach.shouldTip(found: true), isFalse); // 3 falas depois
-    expect(coach.shouldTip(found: true), isTrue); // 4 falas depois
-    expect(HesitationCoach().shouldTip(found: false), isFalse);
-  });
-
   test('a IA não corrige frase longa nem hesitação', () {
     final text = conversationInstructions(
       const StudentProfile(

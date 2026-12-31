@@ -101,9 +101,18 @@ Em C1–C2 a correção continua toda no idioma da aula (instrução + `rewriteI
 
 **O que não é corrigido:** frases longas ou acima do nível (os limites de `levelGuide`
 valem só para a IA) e hesitações. Repetições de quem pensa ("I I went", "the, the park")
-saem da fala antes de ir à IA (`hesitation.dart`); o aluno recebe uma dica em português na
-primeira vez e depois no máximo a cada 4 falas (`HesitationCoach`), falada enquanto a IA
-responde.
+saem da fala antes de ir à IA (`hesitation.dart`) e **não são faladas** (uma dica falada
+foi testada e o dono achou repetitiva e cansativa): a frase ganha o ícone de atenção.
+
+**Ícones nas frases do aluno (pedido do dono, para ver se está indo bem):** depois que a IA
+responde, cada frase do aluno ganha um ícone ao lado (`SpeechMark` e `SpeechMarkIcon` em
+`chat_widgets.dart`; `_markUtterance` em `conversation_screen.dart`): **verde** (correta),
+**âmbar** (atenção: tocar na frase abre um balão com o que melhorar, por exemplo palavras
+repetidas, `hesitationTip`) e **vermelho** (erro: tocar não abre nada, a correção vem em
+seguida). Na nova tentativa depois de uma correção, só é verde se ficou igual à forma certa;
+senão é atenção, com "Ainda não ficou igual à forma certa" e a frase certa. Pedidos de
+ajuda, comandos e silêncio ficam sem ícone. Só na conversa ("Repetir frases" tem a nota de
+clareza).
 
 **Voz (TTS):**
 - Chrome: API de voz do navegador usada direto (`web_speech*.dart`), não o `flutter_tts`
@@ -180,7 +189,7 @@ No tablet: `flutter run --release -d 4AK08N29U --dart-define=GROQ_API_KEY=$env:G
 Verificação padrão antes de entregar:
 ```powershell
 flutter analyze lib test tool   # só avisos de 'material.dart' obsoleto são aceitáveis
-flutter test                    # 186 testes passando no último estado conhecido
+flutter test                    # 189 testes passando no último estado conhecido
 flutter build web --debug
 flutter build apk --release --split-per-abi --target-platform android-arm64
 ```
@@ -229,6 +238,9 @@ de luz dentro da área útil (cobria a barra de notificações). **Ainda não te
 no tablet** (ele pediu o commit antes): conferir a correção falada, o "O certo é assim", a
 velocidade da voz em português e se a primeira fala ainda demora (o debug mostra "+ X s
 para carregar" quando o modelo não estava pronto).
+
+**Commit seguinte (31/12/2026):** ícones de avaliação nas frases do aluno (correta, atenção,
+erro) e fim da dica falada sobre palavras repetidas. Também ainda não testado no tablet.
 
 **Problemas conhecidos:** o aviso de build "plugins that apply KGP" vem do `flutter_tts`
 (4.2.5 é a última versão; nada a fazer por ora). Um `NullPointerException` em

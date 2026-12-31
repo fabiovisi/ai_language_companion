@@ -54,8 +54,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // Voz neural do aparelho quando houver o pacote; senão, a voz do sistema.
   final _tts = NeuralTtsService();
   final _cues = CuePlayer();
-  // Dica sobre palavras repetidas ao pensar (no máximo a cada 4 falas).
-  final _hesitationCoach = HesitationCoach();
+  // Posição do balão da última fala do aluno, para pôr a avaliação depois que
+  // a IA responde. Null: a última fala não virou balão (silêncio, comando).
+  int? _lastUserIndex;
+  // A forma certa da correção em andamento, para avaliar a nova tentativa.
+  String _currentCorrectForm = '';
   // IA real conforme a chave informada no comando de execução:
   // Groq, senão Gemini, senão mock.
   final ConversationService _conversation = GroqConversationService.isConfigured
@@ -447,16 +450,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _sessionManager.transition(SessionState.processing);
       // Repetições de quem está pensando não vão à IA (não são erro).
       final utterance = removeHesitations(sttResult.transcript);
-      final pendingTurn = _conversation.sendTurn(
+      final aiTurn = await _conversation.sendTurn(
         userUtterance: utterance.text,
         profile: _profile ?? _defaultProfile,
         config: _config ?? _defaultConfig,
       );
-      await _maybeHesitationTip(utterance.found);
-      final aiTurn = await pendingTurn;
       if (_shouldStop()) break;
       // Pedido para encerrar ou pausar reconhecido pela IA.
       if (await _handleAiCommand(aiTurn)) break;
+      _markUtterance(aiTurn, hesitation: utterance.found);
       _countTurnForMemory(sttResult);
 
       // 4. Erro: começa a correção (próxima volta do ciclo).
@@ -482,6 +484,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _clearHelpCard();
     _correctionReaction = turn.correctionReaction!;
     final correctForm = turn.correction?.correctForm.trim() ?? '';
+    _currentCorrectForm = correctForm;
     if (_nativeInstructions && correctForm.isNotEmpty) {
       // A1-B2: três blocos, sem misturar idiomas na mesma frase: o que errou
       // (em português), o que o aluno disse e a forma certa.
@@ -583,19 +586,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // ela explica e a conversa segue a partir da pergunta repetida.
     _sessionManager.transition(SessionState.processing);
     final utterance = removeHesitations(result.transcript);
-    final pendingTurn = _conversation.sendTurn(
+    final turn = await _conversation.sendTurn(
       userUtterance: utterance.text,
       profile: _profile ?? _defaultProfile,
       config: _config ?? _defaultConfig,
       isRetryAfterCorrection: true,
     );
-    await _maybeHesitationTip(utterance.found);
-    final turn = await pendingTurn;
     if (_shouldStop()) {
       _correctionStage = _CorrectionStage.instruction; // ao retomar
       return;
     }
     if (await _handleAiCommand(turn)) return;
+    _markUtterance(turn,
+        hesitation: utterance.found,
+        retryTarget: _currentCorrectForm,
+        said: utterance.text);
     _countTurnForMemory(result);
     _inCorrection = false;
     if (turn.hasCorrection) {
@@ -607,18 +612,34 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _setNextTurn(turn);
   }
 
-  // Dica sobre palavras repetidas, em português (A1-B2), falada enquanto a IA
-  // prepara a resposta. Na primeira vez e depois no máximo a cada 4 falas.
-  Future<void> _maybeHesitationTip(bool found) async {
-    if (!_hesitationCoach.shouldTip(found: found) || !_nativeInstructions) {
-      return;
+  // Avalia a última frase do aluno com um ícone: erro (a correção vem em
+  // seguida), atenção (toque para ver o que melhorar) ou correta. Pedidos de
+  // ajuda e comandos ficam sem ícone. Na nova tentativa depois de uma
+  // correção ([retryTarget]), só é correta se ficou igual à forma certa.
+  void _markUtterance(AiTurn turn,
+      {required bool hesitation, String? retryTarget, String? said}) {
+    if (turn.isHelp) return;
+    if (turn.hasCorrection) return _markLastUser(SpeechMark.error);
+    final target = retryTarget?.trim() ?? '';
+    if (target.isNotEmpty && said != null) {
+      final tried = focusOnCorrected(said, target);
+      if (changedWords(tried, target).isNotEmpty ||
+          changedWords(target, tried).isNotEmpty) {
+        return _markLastUser(SpeechMark.attention,
+            note: 'Ainda não ficou igual à forma certa:\n$target');
+      }
     }
-    if (_shouldStop()) return;
-    _addMessage(const ChatMessage(ChatKind.system, hesitationTip));
-    _sessionManager.transition(SessionState.aiSpeaking);
-    await _tts.speak(hesitationTip,
-        rate: _rate, localeId: nativeLanguage.localeId);
-    if (!_shouldStop()) _sessionManager.transition(SessionState.processing);
+    if (hesitation) {
+      return _markLastUser(SpeechMark.attention, note: hesitationTip);
+    }
+    _markLastUser(SpeechMark.correct);
+  }
+
+  void _markLastUser(SpeechMark mark, {String? note}) {
+    final i = _lastUserIndex;
+    if (!mounted || i == null || i >= _messages.length) return;
+    if (_messages[i].kind != ChatKind.user) return; // virou comando
+    setState(() => _messages[i] = _messages[i].withMark(mark, note: note));
   }
 
   // Pergunta depois da instrução, no idioma da instrução.
@@ -705,6 +726,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // Rede de segurança: a reescrita falhou ou ainda veio misturada. Fala
     // uma instrução simples em português com a forma correta.
     final correctForm = turn.correction?.correctForm.trim() ?? '';
+    _currentCorrectForm = correctForm;
     if (correctForm.isNotEmpty) {
       _rewrittenInstruction = fallbackInstruction(correctForm);
       _instructionStatus = 'trocada pela instrução padrão';
@@ -942,8 +964,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // Silêncio: nada do lado do aluno (ele não disse nada). A reação da IA
     // (a pergunta repetida) aparece do lado dela.
     // Balão novo mesmo se o aluno repetir a mesma frase.
+    _lastUserIndex = null;
     if (mounted && transcript.isNotEmpty) {
       setState(() => _messages.add(ChatMessage(ChatKind.user, transcript)));
+      _lastUserIndex = _messages.length - 1;
     }
   }
 

@@ -66,6 +66,13 @@ enum ChatKind {
   result, // nota de clareza de uma frase repetida (exercício de repetição)
 }
 
+/// Avaliação de uma frase do aluno, mostrada por um ícone ao lado do balão.
+enum SpeechMark {
+  correct, // a frase estava certa
+  attention, // certa, mas com algo a melhorar (ex.: palavras repetidas)
+  error, // tinha erro: a correção vem logo em seguida
+}
+
 /// Uma mensagem da conversa.
 class ChatMessage {
   final ChatKind kind;
@@ -78,6 +85,10 @@ class ChatMessage {
   // traz só a explicação.
   final String? said;
   final String? correct;
+  // Frase do aluno: a avaliação e, na de atenção, o que melhorar (aparece ao
+  // tocar na frase).
+  final SpeechMark? mark;
+  final String? markNote;
 
   const ChatMessage(
     this.kind,
@@ -88,7 +99,23 @@ class ChatMessage {
     this.score,
     this.said,
     this.correct,
+    this.mark,
+    this.markNote,
   });
+
+  /// A mesma frase, com a avaliação.
+  ChatMessage withMark(SpeechMark mark, {String? note}) => ChatMessage(
+        kind,
+        text,
+        sentence: sentence,
+        hint: hint,
+        summary: summary,
+        score: score,
+        said: said,
+        correct: correct,
+        mark: mark,
+        markNote: note,
+      );
 
   bool get fromUser => kind == ChatKind.user || kind == ChatKind.command;
 
@@ -309,6 +336,35 @@ class _CorrectionBlocks extends StatelessWidget {
               style: const TextStyle(fontSize: 13, color: ChatColors.muted)),
         ],
       ],
+    );
+  }
+}
+
+/// Cor de cada avaliação: verde (certa), âmbar (atenção), vermelho (erro).
+Color speechMarkColor(SpeechMark mark) => switch (mark) {
+      SpeechMark.correct => ChatColors.listening,
+      SpeechMark.attention => ChatColors.processing,
+      SpeechMark.error => ChatColors.error,
+    };
+
+/// Ícone da avaliação de uma frase do aluno.
+class SpeechMarkIcon extends StatelessWidget {
+  final SpeechMark mark;
+  const SpeechMarkIcon(this.mark, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label) = switch (mark) {
+      SpeechMark.correct => (Icons.check_circle_rounded, 'Frase correta'),
+      SpeechMark.attention => (
+          Icons.error_rounded,
+          'Frase com atenção: toque para ver'
+        ),
+      SpeechMark.error => (Icons.cancel_rounded, 'Frase com erro'),
+    };
+    return Semantics(
+      label: label,
+      child: Icon(icon, size: 22, color: speechMarkColor(mark)),
     );
   }
 }
@@ -1204,6 +1260,8 @@ class _ChatListState extends State<_ChatList> {
   };
   // Falas da IA que o aluno tocou para ver (modo só áudio).
   final Set<int> _revealed = {};
+  // Frases do aluno com a dica aberta (toque na frase de atenção).
+  final Set<int> _openMarks = {};
   // Traduções pedidas, por posição da fala. Ficam guardadas: tocar de novo
   // só mostra ou esconde, sem nova chamada.
   final Map<int, _Translation> _translations = {};
@@ -1262,6 +1320,60 @@ class _ChatListState extends State<_ChatList> {
     super.dispose();
   }
 
+  // Frases do aluno avaliadas: o ícone ao lado e, na de atenção, o toque que
+  // mostra (ou esconde) o que melhorar logo abaixo.
+  Widget _markedUserBubble(int i, ChatMessage m, Widget bubble) {
+    final mark = m.mark!;
+    final open = _openMarks.contains(i);
+    final note = m.markNote;
+    final tappable = mark == SpeechMark.attention && note != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: tappable
+              ? () => setState(
+                  () => open ? _openMarks.remove(i) : _openMarks.add(i))
+              : null,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: bubble),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SpeechMarkIcon(mark),
+              ),
+            ],
+          ),
+        ),
+        if (tappable && open)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, right: 30),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                      speechMarkColor(mark).withValues(alpha: 0.12),
+                      ChatColors.aiBubble),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: speechMarkColor(mark).withValues(alpha: 0.5)),
+                ),
+                child: Text(note,
+                    style: AppText.body.copyWith(fontSize: 14, height: 1.35)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   // O balão da conversa; com a aula pausada, as falas da IA ganham o toque
   // que mostra a tradução logo abaixo.
   Widget _withTranslation(int i, ChatMessage m) {
@@ -1276,6 +1388,9 @@ class _ChatListState extends State<_ChatList> {
           messages[i - 1].fromUser != m.fromUser ||
           messages[i - 1].kind == ChatKind.system,
     );
+    if (m.kind == ChatKind.user && m.mark != null) {
+      return _markedUserBubble(i, m, bubble);
+    }
     final canTranslate =
         widget.translatable &&
         widget.onTranslate != null &&

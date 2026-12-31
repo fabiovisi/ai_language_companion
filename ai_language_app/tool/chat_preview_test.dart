@@ -19,6 +19,7 @@ import 'package:ai_language_app/features/home/home_screen.dart';
 import 'package:ai_language_app/features/settings/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ai_language_app/domain/session/session_state.dart';
+import 'package:ai_language_app/core/services/hesitation.dart';
 import 'package:ai_language_app/features/conversation/chat_widgets.dart';
 
 Future<void> _loadFonts() async {
@@ -58,13 +59,17 @@ List<ChatMessage> _sample() {
     const ChatMessage(ChatKind.ai,
         'Oh, I tried surfing once and fell off the board ten times!'),
     const ChatMessage(ChatKind.ai, 'Where did you learn to surf?'),
-    const ChatMessage(ChatKind.user, 'I learn in Florianópolis last year.'),
+    const ChatMessage(ChatKind.user, 'I I love surfing in the morning.',
+        mark: SpeechMark.attention, markNote: hesitationTip),
+    const ChatMessage(ChatKind.user, 'I learn in Florianópolis last year.',
+        mark: SpeechMark.error),
     const ChatMessage(ChatKind.correction,
         'Use o passado para ações que já aconteceram.',
         said: 'I learn in Florianópolis last year.',
         correct: 'I learned in Florianópolis last year.',
         hint: 'Diga a frase de novo, ou "repetir" para ouvir de novo.'),
-    const ChatMessage(ChatKind.user, 'I learned in Florianópolis last year.'),
+    const ChatMessage(ChatKind.user, 'I learned in Florianópolis last year.',
+        mark: SpeechMark.correct),
     const ChatMessage(ChatKind.command, 'Pausar a aula'),
     const ChatMessage(ChatKind.system,
         'Aula pausada'),
