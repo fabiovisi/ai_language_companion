@@ -48,6 +48,30 @@ void main() {
     expect(find.text(hesitationTip), findsNothing);
   });
 
+  testWidgets('conversa apagada: dica aberta não passa para o balão novo',
+      (tester) async {
+    final messages = <ChatMessage>[
+      const ChatMessage(ChatKind.user, 'cold walter',
+          mark: SpeechMark.attention, markNote: 'dica antiga'),
+    ];
+    await tester.pumpWidget(_chat(messages));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('cold walter'));
+    await tester.pump();
+    expect(find.text('dica antiga'), findsOneWidget);
+
+    // Fase nova: a conversa é apagada e outra frase de atenção ocupa a MESMA
+    // posição (a primeira), onde a dica antiga estava aberta.
+    await tester.pumpWidget(_chat(const []));
+    await tester.pumpWidget(_chat(const [
+      ChatMessage(ChatKind.user, 'next wick',
+          mark: SpeechMark.attention, markNote: 'dica nova'),
+    ]));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('dica antiga'), findsNothing);
+    expect(find.text('dica nova'), findsNothing); // fechada até tocar
+  });
+
   testWidgets('frase com erro não abre nada ao tocar (a correção vem em seguida)',
       (tester) async {
     await tester.pumpWidget(_chat(const [
@@ -58,6 +82,23 @@ void main() {
     await tester.tap(find.text('I go to the park.'));
     await tester.pump();
     expect(find.text('não deve aparecer'), findsNothing);
+  });
+
+  test('item escondido: uma bolinha por letra, espaços e pontuação ficam', () {
+    expect(maskText('cold water'), '•••• •••••');
+    expect(maskText("Can't stop!"), "•••'• ••••!");
+  });
+
+  testWidgets('balão da IA com tradução e balão escondido', (tester) async {
+    await tester.pumpWidget(_chat(const [
+      ChatMessage(ChatKind.ai, 'cold water', translation: 'água gelada'),
+      ChatMessage(ChatKind.ai, '•••• •••••', masked: true),
+    ]));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('cold water'), findsOneWidget);
+    expect(find.text('água gelada'), findsOneWidget);
+    expect(find.byIcon(Icons.translate_rounded), findsOneWidget);
+    expect(find.text('•••• •••••'), findsOneWidget);
   });
 
   test('a avaliação mantém o texto da frase', () {

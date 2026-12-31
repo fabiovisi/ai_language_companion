@@ -359,7 +359,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
         _tts.warmUp([_localeId, nativeLanguage.localeId]);
         // E o modelo de reconhecimento, para a primeira fala não demorar.
         final stt = _stt;
-        if (stt is LocalSttService) unawaited(stt.warmUp());
+        if (stt is LocalSttService) {
+          unawaited(stt.warmUp(localeId: _localeId));
+        }
         // Memória do aluno neste idioma (aulas anteriores).
         _memory = await studentMemory.load(_language);
         _conversation.memory = _memory;

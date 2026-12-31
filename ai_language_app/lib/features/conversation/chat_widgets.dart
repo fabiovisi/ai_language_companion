@@ -89,6 +89,10 @@ class ChatMessage {
   // tocar na frase).
   final SpeechMark? mark;
   final String? markNote;
+  // Fala da IA: a tradução, mostrada no próprio balão (exercício de repetir).
+  final String? translation;
+  // Fala da IA ainda escondida: [text] traz só as bolinhas ("•••• •••••").
+  final bool masked;
 
   const ChatMessage(
     this.kind,
@@ -101,6 +105,8 @@ class ChatMessage {
     this.correct,
     this.mark,
     this.markNote,
+    this.translation,
+    this.masked = false,
   });
 
   /// A mesma frase, com a avaliação.
@@ -115,6 +121,8 @@ class ChatMessage {
         correct: correct,
         mark: mark,
         markNote: note,
+        translation: translation,
+        masked: masked,
       );
 
   bool get fromUser => kind == ChatKind.user || kind == ChatKind.command;
@@ -273,10 +281,55 @@ class ChatBubble extends StatelessWidget {
       case ChatKind.result:
         return _ResultContent(message: m);
       default:
-        return Text(displayText(m.text), style: _bodyStyle);
+        // Fala escondida (exercício): as bolinhas, apagadas e espaçadas.
+        if (m.masked) {
+          return Text(m.text,
+              style: _bodyStyle.copyWith(
+                  color: ChatColors.muted, letterSpacing: 3, fontSize: 18));
+        }
+        final translation = m.translation;
+        if (translation == null) {
+          return Text(displayText(m.text), style: _bodyStyle);
+        }
+        // Com tradução (exercício): o item em destaque e, embaixo, a
+        // tradução em azul com o ícone.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(displayText(m.text),
+                style: _bodyStyle.copyWith(
+                    fontSize: 19, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.translate_rounded,
+                    size: 16, color: ChatColors.help),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    translation,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: ChatColors.help,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
     }
   }
 }
+
+/// O item escondido: cada letra vira uma bolinha, e os espaços e a
+/// pontuação ficam (dá ideia do tamanho sem mostrar o texto).
+/// Ex.: 'cold water' → '•••• •••••'.
+String maskText(String text) =>
+    text.replaceAll(RegExp(r'[\p{L}\p{N}]', unicode: true), '•');
 
 /// Correção em blocos: a explicação, a frase do aluno e a forma certa, com as
 /// palavras que mudam destacadas nas duas (as erradas em vermelho, as certas
@@ -1298,6 +1351,15 @@ class _ChatListState extends State<_ChatList> {
   @override
   void didUpdateWidget(_ChatList old) {
     super.didUpdateWidget(old);
+    // A conversa foi apagada (ex.: fase nova no exercício): o que estava
+    // guardado por posição (balões vistos, dicas abertas, traduções) era dos
+    // balões antigos.
+    if (widget.messages.length < _lastCount) {
+      _seen.clear();
+      _revealed.clear();
+      _openMarks.clear();
+      _translations.clear();
+    }
     if (widget.messages.length != _lastCount ||
         widget.activity != _lastActivity) {
       _lastCount = widget.messages.length;
@@ -1511,6 +1573,12 @@ class ChatLayout extends StatelessWidget {
   final String? note; // aviso curto acima da barra
   final Widget? placeholder; // no lugar da conversa (ex.: sem microfone)
   final Widget? debugPanel;
+  // Painel fixo entre o cabeçalho e a conversa (ex.: o progresso do
+  // exercício de repetir frases).
+  final Widget? topPanel;
+  // Botões grandes acima de Pausar e Encerrar (ex.: "Ouvir de novo" e
+  // "Pular" no exercício de repetir). Em tela larga, no painel lateral.
+  final Widget? actionBar;
   // Modo só áudio: esconde o texto da fala da IA (toque no balão para ver).
   final bool hideAiText;
   // Aula pausada: tocar numa fala da IA mostra a tradução em português.
@@ -1538,6 +1606,8 @@ class ChatLayout extends StatelessWidget {
     this.note,
     this.placeholder,
     this.debugPanel,
+    this.topPanel,
+    this.actionBar,
     this.hideAiText = false,
     this.translatable = false,
     this.onTranslate,
@@ -1648,6 +1718,7 @@ class ChatLayout extends StatelessWidget {
           ),
         ),
         ?debugPanel,
+        ?topPanel,
         Expanded(
           child:
               placeholder ??
@@ -1676,6 +1747,11 @@ class ChatLayout extends StatelessWidget {
               ),
         ),
         StatusPill(text: note, color: color),
+        if (controls && actionBar != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+            child: actionBar,
+          ),
         if (controls)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
@@ -1705,6 +1781,10 @@ class ChatLayout extends StatelessWidget {
               rightButton,
             ],
           ),
+          if (actionBar != null) ...[
+            const SizedBox(height: Space.xl),
+            actionBar!,
+          ],
         ],
       ),
     );

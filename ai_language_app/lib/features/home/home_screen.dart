@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../app/brand.dart';
 import '../../app/router.dart';
 import '../../core/drive_mode/drive_mode_provider.dart';
+import '../../core/storage/drill_progress_store.dart';
 import '../../core/storage/progress_store.dart';
+import '../../domain/drill/drill_progress.dart';
 import '../../core/storage/settings_controller.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/cefr_level_labels.dart';
@@ -84,6 +86,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   // Números da semana, para o cartão de progresso (null até carregar).
   ProgressStats? _stats;
+  // Fase do exercício de repetir frases no idioma escolhido.
+  DrillProgress? _drill;
   // Muda ao voltar das Configurações, para refazer a checagem das vozes.
   int _voicesCheck = 0;
 
@@ -96,8 +100,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadStats() async {
     final all = await progressStore.loadAll();
+    final s = appSettings.value;
+    final drill = await drillProgressStore.load(s.targetLanguage, s.cefrLevel);
     if (!mounted) return;
-    setState(() => _stats = ProgressStore.statsFor(all, DateTime.now()));
+    setState(() {
+      _stats = ProgressStore.statsFor(all, DateTime.now());
+      _drill = drill;
+    });
   }
 
   // Exercício de repetição de frases (mesma tela de aula, outro caminho).
@@ -131,7 +140,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openSettings() async {
     await Navigator.pushNamed(context, AppRouter.settings);
-    if (mounted) setState(() => _voicesCheck++);
+    if (!mounted) return;
+    setState(() => _voicesCheck++);
+    _loadStats(); // o idioma pode ter mudado (e com ele a fase)
   }
 
   void _selectTopic(String name) => appSettings.update(
@@ -168,7 +179,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: Space.s),
               SecondaryButton(
-                label: 'Repetir frases',
+                label: _drill == null
+                    ? 'Repetir frases'
+                    : 'Repetir frases · fase ${_drill!.stage.number}',
                 icon: Icons.record_voice_over_rounded,
                 onPressed: _startDrill,
               ),

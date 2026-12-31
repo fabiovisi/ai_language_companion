@@ -6,6 +6,7 @@ import '../../core/services/local_stt_models.dart';
 import '../../core/services/neural_tts_engine.dart';
 import '../../core/services/neural_voices.dart';
 import '../../core/storage/settings_controller.dart';
+import '../../domain/models/language_locale.dart';
 
 /// Aviso na tela inicial quando faltam arquivos que o app baixa no aparelho:
 /// as vozes naturais (ou uma versão nova delas) e o modelo de reconhecimento
@@ -32,6 +33,10 @@ class _VoicesAlertState extends State<VoicesAlert> {
   List<NeuralVoice> _outdated = const [];
   bool _sttMissing = false;
 
+  // O modelo de reconhecimento do idioma da aula.
+  LocalSttModel get _sttModel =>
+      sttModelFor(localeIdFor(appSettings.value.targetLanguage));
+
   @override
   void initState() {
     super.initState();
@@ -56,7 +61,7 @@ class _VoicesAlertState extends State<VoicesAlert> {
       }
       _sttMissing = stt != null &&
           appSettings.value.localStt &&
-          !stt.hasModel(productionSttModel);
+          !stt.hasModel(_sttModel);
     });
   }
 
@@ -71,7 +76,7 @@ class _VoicesAlertState extends State<VoicesAlert> {
             'voz robótica do sistema.',
       if (_sttMissing)
         'Falta o modelo de reconhecimento de fala '
-            '(${productionSttModel.sizeMb} MB). Sem ele, a fala vai à nuvem, '
+            '(${_sttModel.sizeMb} MB). Sem ele, a fala vai à nuvem, '
             'que tem limite diário.',
       if (_missing.isEmpty && _outdated.isNotEmpty)
         'Há uma versão nova das vozes: ${names(_outdated)}.',

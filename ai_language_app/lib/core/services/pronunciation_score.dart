@@ -23,13 +23,20 @@ class RepetitionScore {
     this.almost = const [],
   });
 
-  RepetitionLevel get level => percent >= 90
+  /// Com alguma palavra não dita, no máximo "quase": "Here is the nearest
+  /// post" no lugar de "Where is the nearest bus?" dava 72% e contava como
+  /// acerto, com uma palavra inteira trocada.
+  RepetitionLevel get level => percent >= 90 && missed.isEmpty
       ? RepetitionLevel.excellent
-      : percent >= 70
+      : percent >= 70 && missed.isEmpty
           ? RepetitionLevel.good
           : percent >= 45
               ? RepetitionLevel.almost
               : RepetitionLevel.again;
+
+  /// Acerto: nota boa e nenhuma palavra perdida.
+  bool get isHit =>
+      level == RepetitionLevel.excellent || level == RepetitionLevel.good;
 
   /// Palavras para treinar: as não entendidas e as quase.
   List<String> get toPractice => [...missed, ...almost];
@@ -49,12 +56,13 @@ RepetitionScore scoreRepetition(String target, String heard) {
 
   final n = targetWords.length, m = heardWords.length;
   // Valor de casar a palavra i da frase com a palavra j do que foi dito:
-  // 1 = igual, 0,6 = quase igual, 0 = não casa.
+  // 1 = igual, 0,5 = quase igual, 0 = não casa. (Era 0,6: uma letra pode
+  // mudar a palavra, como "where" e "here".)
   double weight(int i, int j) {
     final a = targetWords[i].norm, b = heardWords[j].norm;
     if (a == b) return 1;
     final tolerance = a.length >= 8 ? 2 : (a.length >= 5 ? 1 : 0);
-    return tolerance > 0 && _distance(a, b) <= tolerance ? 0.6 : 0;
+    return tolerance > 0 && _distance(a, b) <= tolerance ? 0.5 : 0;
   }
 
   // Alinhamento que mantém a ordem e soma o maior valor possível.

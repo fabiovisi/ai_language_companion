@@ -1,3 +1,4 @@
+import '../../domain/drill/drill_progress.dart';
 import 'dart:math';
 import '../../domain/models/student_profile.dart';
 import '../../domain/models/session_config.dart';
@@ -85,7 +86,9 @@ class MockConversationService implements ConversationService {
     required StudentProfile profile,
     required SessionConfig config,
     int count = 6,
-  }) async => fallbackDrillPhrases(profile.targetLanguage);
+    DrillStage? stage,
+    List<String> avoid = const [],
+  }) async => fallbackDrillPhrases(profile.targetLanguage, stage: stage);
 
   // O mock não usa nem atualiza a memória.
   @override

@@ -43,6 +43,10 @@ class WhisperSttService implements SttService {
   @override
   String? debugInfo;
 
+  /// Respostas curtas (palavras soltas no exercício de repetir): aceita uma
+  /// fala mais curta e termina a escuta mais cedo depois dela.
+  bool shortAnswers = false;
+
   @override
   Future<SttResult> recognize({required String localeId}) async {
     lastError = null;
@@ -110,7 +114,13 @@ class WhisperSttService implements SttService {
   /// Grava até o fim da fala. Devolve o áudio, ou null se não houve fala
   /// (nesse caso nada é enviado, para poupar o limite gratuito).
   Future<Uint8List?> _record() async {
-    final detector = SpeechEndDetector(sampleRate: _sampleRate);
+    final detector = shortAnswers
+        ? SpeechEndDetector(
+            sampleRate: _sampleRate,
+            minSpeech: const Duration(milliseconds: 150),
+            endSilence: const Duration(milliseconds: 1500),
+          )
+        : SpeechEndDetector(sampleRate: _sampleRate);
     final audio = BytesBuilder(copy: false);
     final stop = Completer<void>();
     _stopSignal = stop;

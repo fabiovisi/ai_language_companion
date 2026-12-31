@@ -49,6 +49,15 @@ const localSttModels = [
     folder: 'sherpa-onnx-whisper-base.en',
     kind: LocalSttKind.whisper,
     note: 'meio-termo entre velocidade e acerto',
+    // Licença MIT (OpenAI).
+    downloadBase:
+        'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/main',
+    files: [
+      'base.en-tokens.txt',
+      'base.en-encoder.int8.onnx',
+      'base.en-decoder.int8.onnx',
+    ],
+    sizeMb: 153,
   ),
   LocalSttModel(
     id: 'parakeet-v2',
@@ -56,6 +65,15 @@ const localSttModels = [
     folder: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8',
     kind: LocalSttKind.transducer,
     note: 'o mais preciso em inglês; o mais pesado',
+    downloadBase:
+        'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main',
+    files: [
+      'tokens.txt',
+      'decoder.int8.onnx',
+      'joiner.int8.onnx',
+      'encoder.int8.onnx',
+    ],
+    sizeMb: 631,
   ),
   LocalSttModel(
     id: 'parakeet-v3',
@@ -76,11 +94,23 @@ const localSttModels = [
   ),
 ];
 
-/// O modelo que a aula usa para reconhecer a fala no aparelho: um só para os
-/// cinco idiomas do app (inglês, espanhol, francês, alemão e italiano).
-/// Licença CC-BY 4.0 (NVIDIA): exige citar a origem ao publicar o app.
-final productionSttModel =
+/// O modelo principal de reconhecimento no aparelho: o Parakeet v3,
+/// multilíngue (os cinco idiomas do app). Na conversa ele também entende os
+/// pedidos de ajuda e os comandos ditos em português.
+/// Licença: CC-BY 4.0 (NVIDIA), exige citar a origem ao publicar.
+LocalSttModel sttModelFor(String localeId) =>
     localSttModels.firstWhere((m) => m.id == 'parakeet-v3');
+
+/// O modelo do exercício "Repetir frases": o mesmo da conversa (v3).
+///
+/// Histórico: o "Você pode passar o sal" no lugar de "Can you pass the salt"
+/// parecia o v3 escrevendo em português, mas era o aluno dizendo a tradução
+/// (a instrução não deixava claro que era para repetir em inglês). Trocar por
+/// um modelo só de inglês foi um erro: o Parakeet v2 quase dobrava o tamanho
+/// do app (~630 MB a mais) e não entendia os comandos em português; o Whisper
+/// base, leve, errava palavras soltas ("Apple" virou "Purple"). Mantida como
+/// função para trocar num lugar só, se um dia houver um modelo melhor.
+LocalSttModel repetitionModelFor(String localeId) => sttModelFor(localeId);
 
 /// Escolhe, entre os nomes de arquivo de uma pasta, o que contém [keyword] e
 /// termina em .onnx, preferindo a versão int8 (menor e mais rápida).

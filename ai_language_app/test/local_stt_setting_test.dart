@@ -5,7 +5,7 @@ import 'package:ai_language_app/domain/models/app_settings.dart';
 
 void main() {
   test('o modelo da aula baixa os arquivos que o motor precisa', () {
-    final m = productionSttModel;
+    final m = sttModelFor('es_ES');
     expect(m.multilingual, isTrue);
     expect(m.downloadBase, startsWith('https://'));
     expect(m.files, containsAll(['tokens.txt', 'encoder.int8.onnx']));
@@ -14,8 +14,21 @@ void main() {
     expect(m.sizeMb, greaterThan(0));
   });
 
+  test('conversa usa o v3 (entende português); repetir em inglês, o v2', () {
+    // Na conversa, pedidos de ajuda e comandos em português: multilíngue.
+    for (final id in ['en_US', 'es_ES', 'fr_FR', 'de_DE', 'it_IT']) {
+      expect(sttModelFor(id).id, 'parakeet-v3');
+    }
+    // O exercício usa o mesmo modelo: nenhum download a mais.
+    for (final id in ['en_US', 'es_ES']) {
+      expect(repetitionModelFor(id).id, sttModelFor(id).id);
+    }
+  });
+
   test('os modelos só de teste não têm download pelo app', () {
-    for (final m in localSttModels.where((m) => m.id != 'parakeet-v3')) {
+    for (final m in localSttModels
+        .where((m) => !{'parakeet-v3', 'parakeet-v2', 'whisper-base-en'}
+            .contains(m.id))) {
       expect(m.downloadBase, isNull);
     }
   });

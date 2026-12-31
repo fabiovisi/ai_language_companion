@@ -107,6 +107,65 @@ VoiceCommand? detectCommand(String text, {Set<VoiceCommand>? allowed}) {
   return null;
 }
 
+// Palavras-chave dos comandos curtos, sem acentos e sem espaços, para a
+// comparação aproximada.
+const _fuzzyKeys = <String, VoiceCommand>{
+  'repetir': VoiceCommand.repeatInstruction,
+  'repete': VoiceCommand.repeatInstruction,
+  'repita': VoiceCommand.repeatInstruction,
+  'repeat': VoiceCommand.repeatInstruction,
+  'proxima': VoiceCommand.next,
+  'proximo': VoiceCommand.next,
+  'pausar': VoiceCommand.pause,
+  'pausa': VoiceCommand.pause,
+  'encerrar': VoiceCommand.end,
+  'encerra': VoiceCommand.end,
+  'continuar': VoiceCommand.resume,
+  'continua': VoiceCommand.resume,
+};
+
+/// Como [detectCommand], mas aceita o comando escrito de outro jeito. Com uma
+/// palavra solta em português, o reconhecimento às vezes acha que foi inglês e
+/// escreve pelo som ("repetir" → "Repeater", "Repeat here"). Junta as letras
+/// e compara com as palavras-chave: igual no começo (5 letras) ou com poucas
+/// letras de diferença.
+///
+/// Só para quando a fala NÃO parece o que o aluno devia dizer (no exercício,
+/// nota baixa): senão a palavra "repeat" do exercício viraria comando.
+VoiceCommand? detectCommandLoosely(String text, {Set<VoiceCommand>? allowed}) {
+  final exact = detectCommand(text, allowed: allowed);
+  if (exact != null) return exact;
+  final t = _strip(_normalize(text)).replaceAll(' ', '');
+  if (t.length < 4) return null;
+  for (final MapEntry(key: key, value: command) in _fuzzyKeys.entries) {
+    if (allowed != null && !allowed.contains(command)) continue;
+    // Muito mais longo que a palavra: é outra fala, não o comando.
+    if (t.length > key.length + 5) continue;
+    final prefix = key.substring(0, key.length < 5 ? key.length : 5);
+    if (t.startsWith(prefix)) return command;
+    final tolerance = key.length >= 7 ? 2 : 1;
+    if (_editDistance(t, key) <= tolerance) return command;
+  }
+  return null;
+}
+
+// Distância de edição (letras trocadas, faltando ou sobrando).
+int _editDistance(String a, String b) {
+  if (a == b) return 0;
+  var prev = List.generate(b.length + 1, (k) => k);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = List.filled(b.length + 1, 0);
+    cur[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      final best = cur[j - 1] + 1 < prev[j] + 1 ? cur[j - 1] + 1 : prev[j] + 1;
+      cur[j] = best < prev[j - 1] + cost ? best : prev[j - 1] + cost;
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
 // — Pedido de ajuda "não entendi" —
 // Dito em português, chega traduzido ("não entendi essa frase" → "I don't
 // understand this phrase"), e a IA às vezes explicava a própria fala do aluno.

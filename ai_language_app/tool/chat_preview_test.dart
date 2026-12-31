@@ -20,7 +20,9 @@ import 'package:ai_language_app/features/settings/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ai_language_app/domain/session/session_state.dart';
 import 'package:ai_language_app/core/services/hesitation.dart';
+import 'package:ai_language_app/domain/drill/drill_progress.dart';
 import 'package:ai_language_app/features/conversation/chat_widgets.dart';
+import 'package:ai_language_app/features/drill/drill_screen.dart';
 
 Future<void> _loadFonts() async {
   final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
@@ -87,6 +89,8 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
     double? progress,
     bool end = false,
     bool hideAi = false,
+    Widget? topPanel,
+    Widget? actionBar,
     List<ChatMessage>? messages}) async {
   // Lista invertida: abre no fim; end=false mostra o início.
   final scroll = ScrollController();
@@ -102,6 +106,8 @@ Future<void> _shot(WidgetTester tester, String name, Size size,
         title: 'Inglês',
         subtitle: 'Básico · Viagem',
         messages: messages ?? _sample(),
+        topPanel: topPanel,
+        actionBar: actionBar,
         hideAiText: hideAi,
         headerActions: [
           IconButton(
@@ -319,19 +325,20 @@ void main() {
         state: SessionState.listening,
         activity: ChatActivity.userSpeaking,
         end: true,
+        topPanel: const DrillProgressPanel(DrillProgress(
+            stage: DrillStage.twoWords,
+            round: [true, false, true, true, false, true])),
+        actionBar: DrillActionButtons(onRepeat: () {}, onSkip: () {}),
         messages: const [
-          ChatMessage(ChatKind.system, 'Repetir frases · 6 frases'),
-          ChatMessage(ChatKind.system, 'Frase 1 de 6'),
-          ChatMessage(ChatKind.ai, 'Could you speak more slowly, please?'),
-          ChatMessage(ChatKind.system, 'Você poderia falar mais devagar, por favor?'),
-          ChatMessage(ChatKind.user, 'Could you speak more slow please'),
-          ChatMessage(ChatKind.result, 'Quase lá.',
-              score: 71, hint: 'Para treinar: slowly'),
-          ChatMessage(ChatKind.user, 'Could you speak more slowly please'),
-          ChatMessage(ChatKind.result, 'Excelente!', score: 100),
-          ChatMessage(ChatKind.system, 'Frase 2 de 6'),
-          ChatMessage(ChatKind.ai, 'I would like a cup of coffee.'),
-          ChatMessage(ChatKind.system, 'Eu gostaria de um café.'),
+          ChatMessage(ChatKind.ai, 'good morning', translation: 'bom dia'),
+          ChatMessage(ChatKind.user, 'good morning', mark: SpeechMark.correct),
+          ChatMessage(ChatKind.ai, 'cold water', translation: 'água gelada'),
+          ChatMessage(ChatKind.user, 'cold walter',
+              mark: SpeechMark.attention,
+              markNote: 'Clareza 60%. Para treinar: water'),
+          ChatMessage(ChatKind.user, 'cold water', mark: SpeechMark.correct),
+          // O item escondido, esperando a tentativa.
+          ChatMessage(ChatKind.ai, '•••• ••••', masked: true),
         ]);    await _shot(tester, 'celular_pausado', const Size(400, 860),
         state: SessionState.paused, end: true);
     await _shot(tester, 'tablet_intervalo', const Size(800, 1200),

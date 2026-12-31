@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../../domain/drill/drill_progress.dart';
 import '../../domain/models/session_config.dart';
 import '../../domain/models/student_profile.dart';
 import 'conversation_prompt.dart';
@@ -135,10 +136,13 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
     required StudentProfile profile,
     required SessionConfig config,
     int count = 6,
+    DrillStage? stage,
+    List<String> avoid = const [],
   }) async {
     try {
       final raw = await _generate(
-        phraseDrillInstructions(profile, config, count),
+        phraseDrillInstructions(profile, config, count,
+            stage: stage, avoid: avoid),
         [_content('user', 'Create the phrases now.')],
         schema: _phrasesSchema,
       );
@@ -147,7 +151,7 @@ class GeminiConversationService implements ConversationService, LlmDebugInfo {
       );
       if (phrases.isNotEmpty) return phrases;
     } catch (_) {}
-    return fallbackDrillPhrases(profile.targetLanguage);
+    return fallbackDrillPhrases(profile.targetLanguage, stage: stage);
   }
 
   static const _phrasesSchema = {

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../../domain/drill/drill_progress.dart';
 import '../../domain/models/session_config.dart';
 import '../../domain/models/student_profile.dart';
 import 'conversation_prompt.dart';
@@ -176,11 +177,14 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
     required StudentProfile profile,
     required SessionConfig config,
     int count = 6,
+    DrillStage? stage,
+    List<String> avoid = const [],
   }) async {
     final messages = [
       {
         'role': 'system',
-        'content': phraseDrillInstructions(profile, config, count),
+        'content': phraseDrillInstructions(profile, config, count,
+            stage: stage, avoid: avoid),
       },
       {'role': 'user', 'content': 'Create the phrases now.'},
     ];
@@ -198,7 +202,7 @@ class GroqConversationService implements ConversationService, LlmDebugInfo {
         }
       }
     } catch (_) {}
-    return fallbackDrillPhrases(profile.targetLanguage);
+    return fallbackDrillPhrases(profile.targetLanguage, stage: stage);
   }
   @override
   String? memory;

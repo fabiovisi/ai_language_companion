@@ -51,7 +51,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Vamos conversar?'), findsOneWidget);
     expect(find.text('Começar a conversar'), findsOneWidget);
-    expect(find.text('Repetir frases'), findsOneWidget);
+    expect(find.textContaining('Repetir frases'), findsOneWidget);
 
     await tester.tap(find.text('Viagem'));
     await tester.pump();

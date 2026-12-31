@@ -9,6 +9,7 @@ import '../../domain/models/correction.dart';
 import '../../domain/models/native_language.dart';
 import '../../domain/models/session_config.dart';
 import '../../domain/models/student_profile.dart';
+import '../../domain/drill/drill_progress.dart';
 import '../../domain/pedagogy/cefr_rules.dart';
 import 'conversation_service.dart';
 import 'voice_commands.dart';
@@ -497,8 +498,12 @@ String fallbackPhrase(String language) => switch (language) {
 // — Exercício de repetição de frases —
 
 /// Instruções para a IA criar as frases que o aluno vai repetir em voz alta.
+/// [stage]: a fase do exercício (palavra solta, duas palavras... frases
+/// longas). Sem fase, frases do tamanho do nível. [avoid]: itens praticados
+/// por último, para não repetir.
 String phraseDrillInstructions(
-    StudentProfile profile, SessionConfig config, int count) {
+    StudentProfile profile, SessionConfig config, int count,
+    {DrillStage? stage, List<String> avoid = const []}) {
   final level = profile.cefrLevel.name.toUpperCase();
   final topic = config.topic ?? 'everyday conversation';
   final words = switch (profile.cefrLevel) {
@@ -506,10 +511,16 @@ String phraseDrillInstructions(
     CefrLevel.b1 || CefrLevel.b2 => '6 to 11',
     _ => '8 to 14',
   };
+  final shape = stage == null
+      ? 'phrases, each with $words words, natural and useful in real conversations'
+      : stage.rule;
+  final avoidBlock = avoid.isEmpty
+      ? ''
+      : '\n- Do NOT use any of these, already practiced: ${avoid.join(' | ')}.';
   return '''
-You create phrases for a student of ${profile.targetLanguage} (CEFR $level) to repeat out loud. Topic: $topic.
-- Exactly $count phrases in ${profile.targetLanguage}, each with $words words, natural and useful in real conversations.
-- Mix easy and harder sounds. No names, no numbers, no quotation marks, no curly braces.
+You create items for a student of ${profile.targetLanguage} (CEFR $level) to repeat out loud. Topic: $topic.
+- Exactly $count items in ${profile.targetLanguage}: $shape
+- Common, useful words. Mix easy and harder sounds. No names, no numbers, no quotation marks, no curly braces.$avoidBlock
 - meaning: a short translation in ${nativeLanguage.promptName}.
 Answer only with a JSON object: {"phrases": [{"text": "...", "meaning": "..."}]}
 ''';
@@ -535,8 +546,44 @@ List<DrillPhrase> drillPhrasesFromJson(Map<String, dynamic> data,
 }
 
 /// Frases fixas, para quando a IA não responde (ou no mock).
-List<DrillPhrase> fallbackDrillPhrases(String language) =>
-    _fallbackDrill[language] ?? _fallbackDrill['Inglês']!;
+/// Nas fases de palavras soltas (só para inglês), palavras e expressões fixas.
+List<DrillPhrase> fallbackDrillPhrases(String language, {DrillStage? stage}) {
+  final words = language == 'Inglês' ? _fallbackWords[stage] : null;
+  return words ?? _fallbackDrill[language] ?? _fallbackDrill['Inglês']!;
+}
+
+const _fallbackWords = <DrillStage, List<DrillPhrase>>{
+  DrillStage.oneWord: [
+    DrillPhrase('coffee', 'café'),
+    DrillPhrase('water', 'água'),
+    DrillPhrase('beautiful', 'bonito'),
+    DrillPhrase('weather', 'tempo, clima'),
+    DrillPhrase('thirsty', 'com sede'),
+    DrillPhrase('breakfast', 'café da manhã'),
+    DrillPhrase('through', 'através'),
+    DrillPhrase('world', 'mundo'),
+  ],
+  DrillStage.twoWords: [
+    DrillPhrase('good morning', 'bom dia'),
+    DrillPhrase('thank you', 'obrigado'),
+    DrillPhrase('see you', 'até mais'),
+    DrillPhrase('big house', 'casa grande'),
+    DrillPhrase('cold water', 'água gelada'),
+    DrillPhrase('right now', 'agora mesmo'),
+    DrillPhrase('next week', 'semana que vem'),
+    DrillPhrase('excuse me', 'com licença'),
+  ],
+  DrillStage.threeWords: [
+    DrillPhrase('see you soon', 'até logo'),
+    DrillPhrase('a cold drink', 'uma bebida gelada'),
+    DrillPhrase('I am tired', 'estou cansado'),
+    DrillPhrase('how are you', 'como vai você'),
+    DrillPhrase('not right now', 'agora não'),
+    DrillPhrase('the next train', 'o próximo trem'),
+    DrillPhrase('I love it', 'eu amo isso'),
+    DrillPhrase('very good idea', 'ideia muito boa'),
+  ],
+};
 
 const _fallbackDrill = <String, List<DrillPhrase>>{
   'Inglês': [

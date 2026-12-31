@@ -70,7 +70,7 @@ void main() {
             speechRate: SpeechRate.normal,
             topic: 'Viagem'),
         6);
-    expect(text, contains('Exactly 6 phrases'));
+    expect(text, contains('Exactly 6 items'));
     expect(text, contains('Viagem'));
     expect(text, contains('3 to 7 words')); // nível A2: frases curtas
     expect(text, contains('no curly braces'));

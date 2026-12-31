@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'local_stt_engine.dart';
 import 'local_stt_models.dart';
@@ -13,15 +14,57 @@ import 'whisper_stt_service.dart';
 /// modelo local falhar no meio, o áudio já gravado vai ao Groq, quando houver
 /// chave, para não perder a fala.
 class LocalSttService implements SttService {
-  LocalSttService({required SttService fallback, LocalSttModel? model})
+  /// [repetition]: exercício de repetir frases (em inglês usa o modelo só de
+  /// inglês, ver [repetitionModelFor]).
+  LocalSttService(
+      {required SttService fallback,
+      LocalSttModel? model,
+      this.repetition = false})
       : _fallback = fallback,
-        _model = model ?? productionSttModel,
+        _fixedModel = model,
         _recorder = fallback is WhisperSttService
             ? fallback
             : WhisperSttService();
 
   final SttService _fallback;
-  final LocalSttModel _model;
+  // Modelo fixo (testes); sem ele, o do idioma da aula (sttModelFor).
+  final LocalSttModel? _fixedModel;
+
+  final bool repetition;
+
+  // A última fala gravada e o modelo que a leu, para a segunda leitura.
+  Uint8List? _lastPcm;
+  LocalSttModel? _lastModel;
+
+  // O modelo da fala: o fixo (testes), o do exercício (se estiver no
+  // aparelho) ou o principal.
+  LocalSttModel _modelFor(String localeId, LocalSttEngine? engine) {
+    final fixed = _fixedModel;
+    if (fixed != null) return fixed;
+    if (repetition) {
+      final model = repetitionModelFor(localeId);
+      if (engine != null && engine.hasModel(model)) return model;
+    }
+    return sttModelFor(localeId);
+  }
+
+  /// Lê de novo a última fala com o modelo multilíngue, quando a primeira
+  /// leitura foi com o modelo só de inglês. Serve para entender comandos em
+  /// português no exercício ("próxima", "repetir"). Null se não der.
+  Future<String?> multilingualRetry() async {
+    final pcm = _lastPcm, used = _lastModel;
+    if (pcm == null || used == null || used.multilingual) return null;
+    final engine = await LocalSttEngine.create();
+    final multilingual = sttModelFor('pt_BR');
+    if (engine == null || !engine.hasModel(multilingual)) return null;
+    try {
+      final r = await engine.recognize(multilingual, pcm);
+      final text = r.text.trim();
+      return text.isEmpty ? null : text;
+    } catch (_) {
+      return null;
+    }
+  }
   final WhisperSttService _recorder;
 
   bool _usedLocal = false;
@@ -37,16 +80,32 @@ class LocalSttService implements SttService {
   @override
   String? get debugInfo => _usedLocal ? _info : _fallback.debugInfo;
 
+  /// Respostas curtas (palavras soltas): a gravação aceita uma fala mais
+  /// curta e termina mais cedo (ver [WhisperSttService.shortAnswers]).
+  set shortAnswers(bool value) {
+    _recorder.shortAnswers = value;
+    final fallback = _fallback;
+    if (fallback is WhisperSttService) fallback.shortAnswers = value;
+  }
+
   /// Carrega o modelo local antes da primeira fala (chamado ao abrir a aula).
-  Future<void> warmUp() async {
+  Future<void> warmUp({required String localeId}) async {
     final engine = await LocalSttEngine.create();
-    await engine?.warmUp(_model);
+    if (engine == null) return;
+    final model = _modelFor(localeId, engine);
+    await engine.warmUp(model);
+    // No exercício em inglês, também o multilíngue (segunda leitura dos
+    // comandos em português).
+    if (!model.multilingual) await engine.warmUp(sttModelFor(localeId));
   }
 
   @override
   Future<SttResult> recognize({required String localeId}) async {
     final engine = await LocalSttEngine.create();
-    if (engine == null || !engine.hasModel(_model)) {
+    final model = _modelFor(localeId, engine);
+    _lastPcm = null;
+    _lastModel = null;
+    if (engine == null || !engine.hasModel(model)) {
       _usedLocal = false;
       return _fallback.recognize(localeId: localeId);
     }
@@ -63,8 +122,10 @@ class LocalSttService implements SttService {
     }
     final audioSeconds = (pcm.length / 32000).toStringAsFixed(1).replaceAll('.', ',');
     _info = '${_info ?? ''} · áudio $audioSeconds s';
+    _lastPcm = pcm;
+    _lastModel = model;
     try {
-      final r = await engine.recognize(_model, pcm);
+      final r = await engine.recognize(model, pcm);
       final seconds = (r.took.inMilliseconds / 1000)
           .toStringAsFixed(1)
           .replaceAll('.', ',');

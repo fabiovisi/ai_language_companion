@@ -1,5 +1,6 @@
 import '../../domain/models/student_profile.dart';
 import '../../domain/models/session_config.dart';
+import '../../domain/drill/drill_progress.dart';
 import '../../domain/models/correction.dart';
 
 /// Resultado de uma atualização da memória.
@@ -95,10 +96,13 @@ abstract class ConversationService {
 
   /// Frases curtas, do nível e do tema da aula, para o aluno repetir em voz alta.
   /// Se a IA não responder, devolve frases fixas no idioma da aula.
+  /// [stage]: a fase do exercício; [avoid]: itens praticados por último.
   Future<List<DrillPhrase>> generatePhrases({
     required StudentProfile profile,
     required SessionConfig config,
     int count = 6,
+    DrillStage? stage,
+    List<String> avoid = const [],
   });
 
   /// Abertura da conversa: saudação (text) e primeira pergunta (followUp),

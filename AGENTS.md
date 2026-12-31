@@ -301,6 +301,12 @@ aluno disse. Foi um teste com uma frase; se aparecerem erros sumindo (artigos, p
 revisar.
 ## O que falta (ordem sugerida)
 
+- **Pedido do dono (pendente):** levar para a tela de conversa o aviso de carregamento que
+  o exercício "Repetir frases" ganhou (`DrillLoading` em `drill_screen.dart`: círculo girando
+  com "Preparando..." / "Carregando a voz..." no centro, sumindo quando a voz começa a tocar,
+  detectado pelo `voiceLevel`). Hoje a conversa abre e fica uns segundos sem nada até a
+  saudação. Considerar também carregar a voz e o reconhecimento já na tela inicial.
+
 0. **Modelo de conversa no aparelho (próximo passo grande):** testar, como foi feito com o
    reconhecimento, se um modelo pequeno no tablet dá respostas curtas, simples e corrige bem
    em A1/A2, comparando com o `gpt-oss-120b`. Decide se o app roda 100% sem nuvem.

@@ -12,18 +12,49 @@ enum Cue {
   listen([(660.0, 90), (880.0, 130)]),
 
   /// Dois tons descendo: o microfone fechou, a IA recebeu a fala.
-  heard([(660.0, 80), (440.0, 120)]);
+  heard([(660.0, 80), (440.0, 120)]),
+
+  /// Três tons subindo: passou de fase no exercício de repetir frases.
+  levelUp([(523.0, 110), (659.0, 110), (784.0, 220)]),
+
+  /// Acertou o item: um "plim" de sino, três notas agudas subindo, com eco.
+  /// (Os tons puros e baixos de antes eram sutis demais.)
+  success([(1047.0, 90), (1319.0, 90), (1568.0, 380)],
+      tone: CueTone.bell, volume: 0.7),
+
+  /// Errou o item: um "bzz" grave e áspero, descendo, bem diferente do
+  /// acerto.
+  fail([(196.0, 170), (147.0, 330)], tone: CueTone.buzz, volume: 0.6);
 
   /// Notas: frequência (Hz) e duração (ms).
   final List<(double, int)> notes;
-  const Cue(this.notes);
+  final CueTone tone;
+  final double volume;
+  const Cue(this.notes, {this.tone = CueTone.pure, this.volume = 0.35});
+}
+
+/// Timbre do aviso.
+enum CueTone {
+  /// Tom puro (seno): discreto, para "pode falar" e "recebi".
+  pure,
+
+  /// Sino: tom com harmônico e eco que vai sumindo.
+  bell,
+
+  /// Campainha de erro: onda quadrada, áspera.
+  buzz,
 }
 
 const _sampleRate = 22050;
 
+/// O WAV do aviso, com o timbre e o volume dele.
+Uint8List cueWav(Cue cue) =>
+    buildCueWav(cue.notes, volume: cue.volume, tone: cue.tone);
+
 /// Gera um arquivo WAV (16 bits, mono) com as notas em sequência. Cada nota
 /// tem entrada e saída suaves, para não estalar.
-Uint8List buildCueWav(List<(double, int)> notes, {double volume = 0.35}) {
+Uint8List buildCueWav(List<(double, int)> notes,
+    {double volume = 0.35, CueTone tone = CueTone.pure}) {
   final samples = <int>[];
   for (final (freq, ms) in notes) {
     final count = _sampleRate * ms ~/ 1000;
@@ -32,8 +63,19 @@ Uint8List buildCueWav(List<(double, int)> notes, {double volume = 0.35}) {
       var gain = volume;
       if (i < fade) gain *= i / fade;
       if (count - i < fade) gain *= (count - i) / fade;
-      final value = math.sin(2 * math.pi * freq * i / _sampleRate) * gain;
-      samples.add((value * 32767).round());
+      final phase = 2 * math.pi * freq * i / _sampleRate;
+      final value = switch (tone) {
+        CueTone.pure => math.sin(phase),
+        // Fundamental e uma oitava acima, sumindo como um sino.
+        CueTone.bell => (math.sin(phase) + 0.45 * math.sin(2 * phase)) /
+            1.45 *
+            math.exp(-3.0 * i / count),
+        // Quadrada suavizada (sem estalar), mais baixa: soa mais alta que o
+        // seno no mesmo volume.
+        CueTone.buzz => (math.sin(phase) >= 0 ? 1.0 : -1.0) * 0.55 +
+            math.sin(phase) * 0.25,
+      };
+      samples.add((value * gain * 32767).round().clamp(-32768, 32767));
     }
   }
   final dataLength = samples.length * 2;
@@ -93,7 +135,7 @@ class CuePlayer {
   }
 
   Future<Source> _source(Cue cue) async {
-    final wav = buildCueWav(cue.notes);
+    final wav = cueWav(cue);
     if (kIsWeb) return BytesSource(wav, mimeType: 'audio/wav');
     var path = _files[cue];
     if (path == null) {

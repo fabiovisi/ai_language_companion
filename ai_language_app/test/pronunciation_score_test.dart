@@ -5,6 +5,20 @@ import 'package:ai_language_app/core/services/pronunciation_score.dart';
 void main() {
   const target = 'I usually go to the beach in the morning.';
 
+  test('o caso do tablet: uma palavra trocada não é acerto', () {
+    final s = scoreRepetition(
+        'Where is the nearest bus?', 'Here is the nearest post');
+    expect(s.missed, ['bus']);
+    expect(s.almost, ['Where']);
+    expect(s.isHit, isFalse); // antes: 72%, contava como acerto
+    expect(s.level, isNot(RepetitionLevel.good));
+    // Só uma letra a menos numa palavra longa, sem perder nenhuma: acerto.
+    final ok = scoreRepetition(
+        'I usually go to the beach in the morning.',
+        'I usualy go to the beach in the morning');
+    expect(ok.isHit, isTrue);
+  });
+
   test('frase igual: 100%, mesmo com outra pontuação, maiúsculas e acentos', () {
     final s = scoreRepetition(target, 'i usually go to the beach in the morning');
     expect(s.percent, 100);

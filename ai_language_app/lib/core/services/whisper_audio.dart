@@ -25,12 +25,18 @@ class SpeechEndDetector {
     // que 2 s costuma cortar quem está aprendendo no meio da frase.
     this.endSilence = const Duration(milliseconds: 2500),
     this.maxDuration = const Duration(seconds: 30),
+    // Som acima do ruído, somando os trechos, para considerar que houve fala
+    // (e enviar ao reconhecimento). Ruídos curtos e esparsos não chegam a
+    // isso. Respostas de uma palavra usam menos (uma palavra curta tem pouco
+    // som forte).
+    this.minSpeech = const Duration(milliseconds: 300),
   }) : _frameSamples = sampleRate ~/ 50; // 20 ms
 
   final int sampleRate;
   final Duration initialSilence;
   final Duration endSilence;
   final Duration maxDuration;
+  final Duration minSpeech;
 
   // Volume mínimo para contar como fala (escala de 0 a 32768): evita que o
   // silêncio absoluto de um microfone muito limpo vire "fala".
@@ -48,9 +54,6 @@ class SpeechEndDetector {
   // adaptar a um ruído constante, como o do carro).
   static const _noiseRise = 0.003;
 
-  // Som acima do ruído, somando os trechos, para considerar que houve fala
-  // (e enviar ao Whisper). Ruídos curtos e esparsos não chegam a isso.
-  static const _minSpeech = Duration(milliseconds: 300);
 
   final int _frameSamples;
   final List<int> _pending = []; // amostras que ainda não fecharam uma janela
@@ -62,9 +65,9 @@ class SpeechEndDetector {
   double _peakLevel = 0;
   double _chunkLevel = 0; // volume mais alto do último trecho (0 a 1)
 
-  /// Se houve fala suficiente (ao menos 0,3 s de som acima do ruído).
+  /// Se houve fala suficiente (ao menos [minSpeech] de som acima do ruído).
   bool get heardSpeech =>
-      _speechSamples * 1000000 ~/ sampleRate >= _minSpeech.inMicroseconds;
+      _speechSamples * 1000000 ~/ sampleRate >= minSpeech.inMicroseconds;
 
   /// Medidas da escuta, para o debug: ruído de fundo, pico e tempo de fala.
   String get stats {
