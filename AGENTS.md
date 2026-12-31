@@ -59,8 +59,14 @@ plano gratuito limitado e assinatura (custo do dono).
 (sherpa-onnx, multilíngue: os cinco idiomas do app), em `local_stt_*.dart`. Testado pelo
 dono no tablet: mantém os erros do aluno, menos de 2 s por frase, sem fechar o app.
 Comparados também Whisper tiny/base e Parakeet v2 (só inglês, ficam só na tela de teste
-Configurações → Desenvolvimento → "Teste do reconhecimento local"). O v3 detecta o idioma
-sozinho (não dá para fixar). Download pelo app (671 MB, arquivo por arquivo do Hugging Face
+Configurações → Desenvolvimento → "Teste do reconhecimento local"; foram apagados do tablet).
+O v3 detecta o idioma sozinho (não dá para fixar). **O mesmo v3 serve à conversa e ao
+exercício "Repetir frases"** (`sttModelFor` e `repetitionModelFor` em `local_stt_models.dart`).
+**Não trocar por modelo só de inglês:** isso foi tentado por engano (o "Você pode passar o sal"
+no lugar de "Can you pass the salt" era o aluno dizendo a tradução, não o modelo errando). O
+Parakeet v2 quase dobrava o tamanho do app (~630 MB a mais, o dono achou o app "pesado") e não
+entendia comandos em português; o Whisper base (153 MB) errava palavras soltas ("Apple" virou
+"Purple"). Download pelo app (671 MB, arquivo por arquivo do Hugging Face
 `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, para não extrair pacote na
 memória), em Configurações → Reconhecimento de fala. **Licença CC-BY 4.0 (NVIDIA): citar a
 origem ao publicar.** `createSttService()` (`stt_factory.dart`) escolhe: no aparelho
@@ -111,8 +117,8 @@ responde, cada frase do aluno ganha um ícone ao lado (`SpeechMark` e `SpeechMar
 repetidas, `hesitationTip`) e **vermelho** (erro: tocar não abre nada, a correção vem em
 seguida). Na nova tentativa depois de uma correção, só é verde se ficou igual à forma certa;
 senão é atenção, com "Ainda não ficou igual à forma certa" e a frase certa. Pedidos de
-ajuda, comandos e silêncio ficam sem ícone. Só na conversa ("Repetir frases" tem a nota de
-clareza).
+ajuda, comandos e silêncio ficam sem ícone. "Repetir frases" usa os mesmos ícones (ver o
+plano de treino, item 5).
 
 **Voz (TTS):**
 - Chrome: API de voz do navegador usada direto (`web_speech*.dart`), não o `flutter_tts`
@@ -189,7 +195,7 @@ No tablet: `flutter run --release -d 4AK08N29U --dart-define=GROQ_API_KEY=$env:G
 Verificação padrão antes de entregar:
 ```powershell
 flutter analyze lib test tool   # só avisos de 'material.dart' obsoleto são aceitáveis
-flutter test                    # 189 testes passando no último estado conhecido
+flutter test                    # 209 testes passando no último estado conhecido
 flutter build web --debug
 flutter build apk --release --split-per-abi --target-platform android-arm64
 ```
@@ -239,8 +245,13 @@ no tablet** (ele pediu o commit antes): conferir a correção falada, o "O certo
 velocidade da voz em português e se a primeira fala ainda demora (o debug mostra "+ X s
 para carregar" quando o modelo não estava pronto).
 
-**Commit seguinte (31/12/2026):** ícones de avaliação nas frases do aluno (correta, atenção,
+**Commit `33797c2` (31/12/2026):** ícones de avaliação nas frases do aluno (correta, atenção,
 erro) e fim da dica falada sobre palavras repetidas. Também ainda não testado no tablet.
+
+**Commit `73b52ed` (31/12/2026):** "Repetir frases" refeito (descrito no plano de treino,
+item 5). O dono testou várias versões no tablet ao longo do dia e aprovou o rumo ("Melhorou
+bastante", "Estamos quase lá"); a última versão (regra de acerto sem palavra perdida, sons de
+sino e campainha, frases de erro sorteadas, aviso "Carregando a voz") ainda não foi testada.
 
 **Problemas conhecidos:** o aviso de build "plugins that apply KGP" vem do `flutter_tts`
 (4.2.5 é a última versão; nada a fazer por ora). Um `NullPointerException` em
@@ -279,13 +290,43 @@ em pronúncia, escuta, revisão dos erros e medida de progresso. O que foi feito
 4. ~~Aquecimento com os erros da aula anterior~~ — `MemoryStore.saveReviewItems/
    loadReviewItems` (até 3 frases, valem 14 dias). `openingMessage(reviewItems:)` e a regra
    do `[START]` fazem a IA abrir com um exercício leve em vez da primeira pergunta.
-5. ~~Repetir frases com nota de clareza~~ — `features/drill/drill_screen.dart` (rota `/drill`,
-   botão secundário na tela inicial). A IA gera 6 frases do nível (`generatePhrases`, com
-   frases fixas de reserva em `fallbackDrillPhrases`); o aluno repete; `scoreRepetition`
-   (`core/services/pronunciation_score.dart`) compara com o que o Whisper entendeu. **É nota de
-   CLAREZA, não de pronúncia fonética**: o Whisper entende bem sotaques. Nota baixa: repete uma
-   vez, mais devagar. Comandos de voz: "repetir", "próxima" (`VoiceCommand.next`), pausa,
-   encerrar. As frases abaixo de 70 viram os itens de revisão do item 4.
+5. ~~Repetir frases, com fases~~ — `features/drill/drill_screen.dart` (rota `/drill`, botão
+   "Repetir frases · fase N" na tela inicial). A IA diz o item em inglês, **escondido**; o aluno
+   **repete em inglês o que ouviu** (não traduz: a instrução diz isso, depois de o dono se
+   confundir). `scoreRepetition` (`pronunciation_score.dart`) compara com o que o
+   reconhecimento entendeu: **nota de CLAREZA, não de pronúncia fonética**. Palavra quase igual
+   vale 0,5; **acerto = nota ≥ 70 e nenhuma palavra perdida** (`RepetitionScore.isHit`: "Here is
+   the nearest post" no lugar de "Where is the nearest bus?" dava 72% e contava como acerto).
+   - **Fases** (`domain/drill/drill_progress.dart`): 1 palavra, 2 palavras, 3 palavras, frases
+     curtas (4–6), médias (7–10), longas (11–15). Começa pela fase do nível (A1/A2 na 1, B1 na 3,
+     B2 na 4, C1/C2 na 5). **Rodadas de 10 itens; passa de fase com 7 acertos na mesma rodada**
+     (pedido do dono: "tem que ter alguma dificuldade"). Conta só a **primeira tentativa** (a
+     segunda, mais devagar, é treino); **pular conta como erro**; item que o app não conseguiu
+     ouvir não conta (falha técnica). A rodada recomeça do zero ao abrir; só a fase fica
+     guardada (`drill_progress_store.dart`, por idioma, com os 60 itens recentes para a IA não
+     repetir). Ao passar de fase: som de três notas, a IA anuncia e **a conversa é apagada**.
+   - **Itens**: a IA cria 8 por pedido, pela regra da fase (`DrillStage.rule` em
+     `phraseDrillInstructions`, com a lista do que evitar), e o próximo lote é pedido 3 itens
+     antes de o atual acabar. Reserva sem IA: `fallbackDrillPhrases(stage:)`.
+   - **Tela**: painel enxuto no topo ("Fase 2 · Duas palavras", acertos/7 e uma barra de 10
+     partes: verde acerto, vermelho erro, cinza o que falta). Enquanto a IA fala, três pontos do
+     lado dela; depois, o balão com bolinhas (`maskText`: "•••• •••••"), trocado pelo texto com a
+     tradução em azul **dentro do balão** depois da tentativa. A fala do aluno ganha os ícones
+     da conversa (âmbar: tocar mostra "Clareza X%. Para treinar: ..."). Nada de balão de
+     clareza por tentativa (o dono achou poluído); a média de todas as tentativas é dita no fim.
+     Aviso de carregamento no centro até a voz da instrução tocar (`DrillLoading`).
+   - **Comandos**: **botões grandes "Repetir" e "Pular"** (`DrillActionButtons`, interrompem voz
+     e microfone na hora), além de Pausar e Encerrar. Por voz só valem comandos ditos por
+     inteiro: com uma palavra solta o reconhecimento não sabe se a fala era português ou inglês
+     ("repetir" virava "Repeater"), e a comparação aproximada (`detectCommandLoosely`) confundia
+     palavras com comandos; ela ficou só na pausa ("continuar", "encerrar").
+   - **Sons e falas**: acerto = sino (`Cue.success`), sem fala; erro = campainha (`Cue.fail`) e
+     uma de 7 frases sorteadas sem repetir a anterior (`missLines`, `LinePicker`), seguida de
+     "Vamos de novo, mais devagar" ou "Vamos para a próxima". Para ouvir os sons no computador:
+     `flutter test tool/cue_sounds_test.dart` (grava em `build/preview/sons/`).
+   - **Escuta curta**: nas fases 1–3, fala mínima de 0,15 s e fim de fala em 1,5 s
+     (`shortAnswers`); senão palavras curtas viravam "não ouvi".
+   - Os itens abaixo de 70 na melhor tentativa viram os itens de revisão do item 4.
 6. ~~Perguntas de compreensão~~ — `TurnStyle.check`; no modo só áudio, o sorteio passa de
    ~1 em 8 para ~3 em 10 (`ConversationService.comprehensionFocus`).
 7. ~~Correção mais esperta~~ — `CorrectionRigor` (relaxado, equilibrado, rigoroso) em
